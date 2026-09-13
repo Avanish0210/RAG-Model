@@ -1,13 +1,12 @@
 spring:
   ai:
-    ollama:
-      base-url: ${OLLAMA_BASE_URL}
-      chat:
-        options:
-          model: gemma3:1b
-      embedding:
-        options:
-          model: nomic-embed-text:latest
+    google:
+      genai:
+        chat:
+          model: gemini-3.6-flash
+        embedding:
+          text:
+            dimensions: 768
     vectorstore:
       pgvector:
         dimensions: 768
@@ -32,4 +31,4 @@ logging:
     org.springframework.security: DEBUG
 
 jwt:
-  secret-key: ${JWT_SECRET}
+  secret-key: jhgfjfcyykyulikhtdvluiykybytdbhdfsuhsdfhjsdhflsjfzzzlzjfjhfhsjdnvjn
