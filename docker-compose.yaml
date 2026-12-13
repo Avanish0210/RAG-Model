@@ -9,9 +9,10 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=prod
       - DATASOURCE_URL=${DATASOURCE_URL}
-      - POSTGRES_USER=${POSTGRES_USER:-postgres.xehsutgewusurgtmcgmu}
+      - POSTGRES_USER=${POSTGRES_USER:?Set POSTGRES_USER}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      - JWT_SECRET=${JWT_SECRET:-hendbajnendaoienfiaena9n3i3i9jina093je09isk093jmw90j3rjom3o9kaj903je9j3mrn9amsj39aje093jrma9o30}
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in your environment or .env (min 32 chars)}
+      - API_KEY=${API_KEY:-}
 
 volumes:
   pgdata:
