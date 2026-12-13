@@ -2,13 +2,16 @@
 FROM maven:3.9.6-eclipse-temurin-21 AS build
 WORKDIR /app
 
+# Model provider: ollama (default, local) or gemini
+ARG MAVEN_PROFILE=ollama
+
 # Copy the pom.xml first to leverage Docker caching for dependencies
 COPY pom.xml .
-RUN mvn dependency:go-offline -B
+RUN mvn -P${MAVEN_PROFILE} dependency:go-offline -B
 
 # Copy the source code and build the application jar
 COPY src ./src
-RUN mvn clean package -DskipTests
+RUN mvn -P${MAVEN_PROFILE} clean package -DskipTests
 
 # --- Runtime Stage ---
 FROM eclipse-temurin:21-jre-alpine

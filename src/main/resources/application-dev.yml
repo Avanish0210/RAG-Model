@@ -14,8 +14,8 @@ spring:
 
   datasource:
     url: jdbc:postgresql://localhost:5433/chatbot_db
-    username: user
-    password: chatbot
+    username: ${POSTGRES_USER:user}
+    password: ${POSTGRES_PASSWORD:chatbot}
     driver-class-name: org.postgresql.Driver
 
   jpa:

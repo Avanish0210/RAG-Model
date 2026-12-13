@@ -70,14 +70,16 @@ graph TD
 **Step 1 — Clone and start**
 ```bash
 git clone https://github.com/Avanish0210/RAG-Model
-cd standard-rag
-docker compose up -d
+cd RAG-Model
+cp .env.example .env        # then set JWT_SECRET (openssl rand -base64 48)
+docker compose up -d --build
 ```
 
-**Step 2 — Pull the AI models (one-time, ~1.5GB total)**
+**Step 2 — Wait for the models (one-time, ~1.5GB total)**
+
+The `ollama-pull` job downloads `nomic-embed-text` and `gemma3:1b` on first start and the app starts after it finishes.
 ```bash
-docker exec -it RAG-ollama ollama pull nomic-embed-text:latest
-docker exec -it RAG-ollama ollama pull gemma3:1b
+docker compose logs -f ollama-pull
 ```
 
 **Step 3 — Start using it**
@@ -174,8 +176,11 @@ All values are environment-variable driven. Override in `docker-compose.yml` or 
 | `JWT_SECRET` | *(required)* | Min 32-char secret for JWT signing |
 | `DATASOURCE_URL` | `jdbc:postgresql://db:5432/chatbot_db` | PostgreSQL connection URL |
 | `POSTGRES_USER` | `user` | DB username |
-| `POSTGRES_PASSWORD` | `chatbot` | DB password |
+| `POSTGRES_PASSWORD` | `chatbot` | DB password (local default; change it on shared machines) |
 | `OLLAMA_BASE_URL` | `http://ollama:11434` | Ollama service URL |
+| `OLLAMA_CHAT_MODEL` | `gemma3:1b` | Chat model |
+| `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text:latest` | Embedding model (768-dim; changing it requires a new vector dimension and re-ingestion) |
+| `MAVEN_PROFILE` | `ollama` | Build profile: `ollama` (local) or `gemini` (Google GenAI, needs `API_KEY`) |
 
 ---
 
