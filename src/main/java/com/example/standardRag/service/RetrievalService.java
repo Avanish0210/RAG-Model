@@ -17,8 +17,19 @@ public class RetrievalService {
     private final HybridSearchService hybridSearchService;
     private final AuthUtil authUtil;
 
+    /**
+     * @param documentId optional. When given, ownership is verified and the search is restricted
+     *                   to that document; when null or blank the search covers all of the
+     *                   caller's active documents. Tenant isolation does not depend on this
+     *                   argument: the userId filter is always applied inside the search.
+     */
     public List<Document> retrieve(String documentId, String query) {
         String userId = authUtil.getCurrentUserId().toString();
+
+        if (documentId == null || documentId.isBlank()) {
+            return hybridSearchService.search(null, userId, query, DEFAULT_TOP_K);
+        }
+
         documentRepository.findByDocumentIdAndUserIdAndActiveTrue(documentId, userId)
                 .orElseThrow(() -> new RuntimeException("Document not found"));
 
