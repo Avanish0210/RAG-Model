@@ -104,7 +104,8 @@ public class IngestionService {
         documentRepository.save(newDocument);
 
         ingestChunks(file, newDocument);
-        hybridSearchRepository.deleteChunksExceptVersion(documentId, userId, nextVersion);
+        // Soft-deactivate (not delete) older versions: history is kept and retrieval filters on active.
+        hybridSearchRepository.deactivateChunksExceptVersion(documentId, userId, nextVersion);
 
         return UploadResponseDto.builder()
                 .documentId(documentId)
@@ -120,7 +121,13 @@ public class IngestionService {
         var splitter = new TokenTextSplitter();
         List<Document> chunks = splitter.split(rawDocs);
 
+        // Timestamps on every chunk enable recency-aware ranking and as-of queries.
+        long ingestedAtEpochMs = System.currentTimeMillis();
+        String uploadedAt = String.valueOf(documentEntity.getUploadedAt());
+
         chunks.forEach(chunk -> {
+            chunk.getMetadata().put("ingestedAtEpochMs", ingestedAtEpochMs);
+            chunk.getMetadata().put("uploadedAt", uploadedAt);
             chunk.getMetadata().put("documentId", documentEntity.getDocumentId());
             chunk.getMetadata().put("userId", documentEntity.getUserId());
             chunk.getMetadata().put("source", documentEntity.getFileName());
@@ -130,6 +137,10 @@ public class IngestionService {
         });
 
         vectorStore.add(chunks);
-        hybridSearchRepository.refreshSearchableText(documentEntity.getDocumentId(), documentEntity.getUserId());
+        hybridSearchRepository.refreshSearchableText(
+                documentEntity.getDocumentId(),
+                documentEntity.getUserId(),
+                documentEntity.getVersion()
+        );
     }
 }

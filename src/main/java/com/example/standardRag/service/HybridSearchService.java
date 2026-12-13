@@ -20,6 +20,9 @@ public class HybridSearchService {
     private final VectorStore vectorStore;
     private final HybridSearchRepository hybridSearchRepository;
 
+    /**
+     * @param documentId optional; null or blank searches all of the user's active documents
+     */
     public List<Document> search(String documentId, String userId, String query, int topK) {
         int candidateLimit = Math.max(topK * 3, topK);
 
@@ -35,9 +38,23 @@ public class HybridSearchService {
                         .query(query)
                         .topK(limit)
                         .similarityThresholdAll()
-                        .filterExpression("documentId == '" + escapeFilterValue(documentId) + "' && userId == '" + escapeFilterValue(userId) + "' && active == true")
+                        .filterExpression(buildFilter(documentId, userId))
                         .build()
         );
+    }
+
+    /**
+     * The tenant (userId) and lifecycle (active) predicates are always applied. The document
+     * predicate is optional: without it the search covers all of the user's active documents.
+     */
+    private String buildFilter(String documentId, String userId) {
+        StringBuilder filter = new StringBuilder()
+                .append("userId == '").append(escapeFilterValue(userId)).append("'")
+                .append(" && active == true");
+        if (documentId != null && !documentId.isBlank()) {
+            filter.append(" && documentId == '").append(escapeFilterValue(documentId)).append("'");
+        }
+        return filter.toString();
     }
 
     private List<Document> reciprocalRankFusion(List<Document> vectorResults, List<Document> keywordResults, int topK) {

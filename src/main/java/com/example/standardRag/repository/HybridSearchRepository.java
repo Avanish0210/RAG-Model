@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +32,11 @@ public class HybridSearchRepository {
                 .build();
     }
 
-    public void refreshSearchableText(String documentId, String userId) {
+    /**
+     * Builds the keyword index entry for the chunks of one document version only, so that an
+     * update does not re-process every older version of the document.
+     */
+    public void refreshSearchableText(String documentId, String userId, Integer version) {
         ensureSearchableTextColumn();
         jdbcTemplate.update("""
                         UPDATE vector_store
@@ -41,23 +46,48 @@ public class HybridSearchRepository {
                         )
                         WHERE metadata ->> 'documentId' = ?
                           AND metadata ->> 'userId' = ?
-                        """,
-                documentId,
-                userId
-        );
-    }
-
-    public void deleteChunksExceptVersion(String documentId, String userId, Integer version) {
-        jdbcTemplate.update("""
-                        DELETE FROM vector_store
-                        WHERE metadata ->> 'documentId' = ?
-                          AND metadata ->> 'userId' = ?
-                          AND coalesce(metadata ->> 'version', '') <> ?
+                          AND coalesce(metadata ->> 'version', '') = ?
                         """,
                 documentId,
                 userId,
                 String.valueOf(version)
         );
+    }
+
+    /**
+     * Soft-deactivates the chunks of every version other than {@code version}: the rows stay in
+     * the store (audit trail, "append-only" baseline for experiments) but {@code active} becomes
+     * false, so both the vector filter and the keyword query skip them.
+     */
+    public int deactivateChunksExceptVersion(String documentId, String userId, Integer version) {
+        // Spring AI creates vector_store.metadata as json; some installations use jsonb.
+        // Cast the merged value back to whatever the column really is.
+        String columnType = "jsonb".equalsIgnoreCase(metadataColumnType()) ? "jsonb" : "json";
+        return jdbcTemplate.update("""
+                        UPDATE vector_store
+                        SET metadata = (metadata::jsonb || jsonb_build_object('active', false))::%s
+                        WHERE metadata ->> 'documentId' = ?
+                          AND metadata ->> 'userId' = ?
+                          AND coalesce(metadata ->> 'version', '') <> ?
+                          AND coalesce(metadata ->> 'active', 'true') <> 'false'
+                        """.formatted(columnType),
+                documentId,
+                userId,
+                String.valueOf(version)
+        );
+    }
+
+    private String metadataColumnType() {
+        List<String> types = jdbcTemplate.queryForList("""
+                        SELECT data_type
+                        FROM information_schema.columns
+                        WHERE table_schema = current_schema()
+                          AND table_name = 'vector_store'
+                          AND column_name = 'metadata'
+                        """,
+                String.class
+        );
+        return types.isEmpty() ? "json" : types.get(0);
     }
 
     public void ensureSearchableTextColumn() {
@@ -95,36 +125,42 @@ public class HybridSearchRepository {
                 """);
     }
 
+    /**
+     * Keyword search over the caller's active chunks.
+     *
+     * @param documentId when null or blank the search covers all of the user's active documents
+     *                   (corpus-level retrieval); otherwise it is restricted to that document
+     */
     public List<Document> keywordSearch(String documentId, String userId, String query, int limit) {
         ensureSearchableTextColumn();
-        String normalizedQuery = normalizeQuery(query);
-        if (normalizedQuery.isBlank()) {
+        // OR semantics: plainto_tsquery would AND every word of a natural-language question.
+        String tsQuery = TsQueryBuilder.orQuery(normalizeQuery(query));
+        if (tsQuery.isBlank()) {
             return Collections.emptyList();
         }
 
-        return jdbcTemplate.query("""
-                        SELECT id::text,
-                               content,
-                               metadata::text,
-                               ts_rank_cd(
-                                   searchable_text,
-                                   plainto_tsquery('english', ?)
-                               ) AS score
-                        FROM vector_store
-                        WHERE metadata ->> 'documentId' = ?
-                          AND metadata ->> 'userId' = ?
-                          AND metadata ->> 'active' = 'true'
-                          AND searchable_text @@ plainto_tsquery('english', ?)
-                        ORDER BY score DESC
-                        LIMIT ?
-                        """,
-                documentRowMapper,
-                normalizedQuery,
-                documentId,
-                userId,
-                normalizedQuery,
-                limit
-        );
+        boolean scopedToDocument = documentId != null && !documentId.isBlank();
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT id::text,
+                       content,
+                       metadata::text,
+                       ts_rank_cd(searchable_text, to_tsquery('english', ?)) AS score
+                FROM vector_store
+                WHERE metadata ->> 'userId' = ?
+                  AND metadata ->> 'active' = 'true'
+                  AND searchable_text @@ to_tsquery('english', ?)
+                """);
+        List<Object> args = new ArrayList<>(List.of(tsQuery, userId, tsQuery));
+
+        if (scopedToDocument) {
+            sql.append("  AND metadata ->> 'documentId' = ?\n");
+            args.add(documentId);
+        }
+        sql.append("ORDER BY score DESC\nLIMIT ?");
+        args.add(limit);
+
+        return jdbcTemplate.query(sql.toString(), documentRowMapper, args.toArray());
     }
 
     private Map<String, Object> readMetadata(String metadata) {
