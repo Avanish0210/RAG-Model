@@ -1,0 +1,11 @@
+numpy>=1.26
+scipy>=1.11
+bm25s>=0.2
+PyStemmer>=2.2
+requests>=2.31
+psycopg[binary]>=3.1
+# tests / cross-checks only
+pytest>=8
+ranx>=0.3.20
+# optional: cross-encoder reranking (needs a CUDA build of torch for the GPU)
+# sentence-transformers>=3
