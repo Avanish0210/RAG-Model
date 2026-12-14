@@ -1,79 +1,17 @@
 services:
-  db:
-    image: pgvector/pgvector:pg16
-    container_name: RAG-db
-    ports:
-      - "127.0.0.1:5433:5432"
-    environment:
-      POSTGRES_DB: chatbot_db
-      POSTGRES_USER: ${POSTGRES_USER:-user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chatbot}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d chatbot_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  ollama:
-    image: ollama/ollama:latest
-    container_name: RAG-ollama
-    ports:
-      - "127.0.0.1:11435:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 5s
-      timeout: 10s
-      retries: 20
-    # NVIDIA GPU: uncomment to enable acceleration
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
-
-  # One-shot job: downloads the models on first start (about 1.5 GB), then exits.
-  ollama-pull:
-    image: ollama/ollama:latest
-    container_name: RAG-ollama-pull
-    depends_on:
-      ollama:
-        condition: service_healthy
-    environment:
-      OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["/bin/sh", "-c", "ollama pull ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text:latest} && ollama pull ${OLLAMA_CHAT_MODEL:-gemma3:1b}"]
-    restart: "no"
-
   app:
     build:
       context: .
       dockerfile: Dockerfile
-      args:
-        MAVEN_PROFILE: ${MAVEN_PROFILE:-ollama}
     container_name: RAG-app
     ports:
       - "8080:8080"
-    depends_on:
-      db:
-        condition: service_healthy
-      ollama-pull:
-        condition: service_completed_successfully
     environment:
       - SPRING_PROFILES_ACTIVE=prod
-      - DATASOURCE_URL=jdbc:postgresql://db:5432/chatbot_db
-      - POSTGRES_USER=${POSTGRES_USER:-user}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-chatbot}
-      - OLLAMA_BASE_URL=http://ollama:11434
-      - OLLAMA_CHAT_MODEL=${OLLAMA_CHAT_MODEL:-gemma3:1b}
-      - OLLAMA_EMBEDDING_MODEL=${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text:latest}
-      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in your environment or .env (min 32 chars)}
-      - API_KEY=${API_KEY:-}
+      - DATASOURCE_URL=${DATASOURCE_URL}
+      - POSTGRES_USER=${POSTGRES_USER:-postgres.xehsutgewusurgtmcgmu}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - JWT_SECRET=${JWT_SECRET:-hendbajnendaoienfiaena9n3i3i9jina093je09isk093jmw90j3rjom3o9kaj903je9j3mrn9amsj39aje093jrma9o30}
 
 volumes:
   pgdata:
-  ollama_data:
