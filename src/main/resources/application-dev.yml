@@ -13,9 +13,9 @@ spring:
         initialize-schema: true
 
   datasource:
-    url: jdbc:postgresql://localhost:5433/chatbot_db
-    username: ${POSTGRES_USER:user}
-    password: ${POSTGRES_PASSWORD:chatbot}
+    url: jdbc:postgresql://localhost:5433/rag_database
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD:avanish7080}
     driver-class-name: org.postgresql.Driver
 
   jpa:
