@@ -36,3 +36,9 @@ build/
 # Local secrets. Never commit real values; copy .env.example to .env
 .env.*
 !.env.example
+
+# Python eval harness
+eval/.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
