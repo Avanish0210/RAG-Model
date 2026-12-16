@@ -39,6 +39,7 @@ build/
 
 # Python eval harness
 eval/.venv/
+eval/RAG-Research/
 __pycache__/
 .pytest_cache/
 *.pyc

@@ -15,8 +15,9 @@ py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-# Where results, datasets and embedding caches go (use your real Desktop path; it may be under OneDrive)
-$env:RAG_EVAL_HOME = "$HOME\Desktop\RAG-Research"
+# Results, datasets, and embedding caches default to eval\RAG-Research.
+# Override only if you want to use another location:
+# $env:RAG_EVAL_HOME = "C:\path\to\RAG-Research"
 # Postgres (only needed for --with-pg). Same server/db the app uses: localhost:5433 / rag_database
 $env:PGPASSWORD = "<your postgres password>"
 
@@ -25,7 +26,6 @@ python -m ragbench.smoke          # every line should say [ OK ]
 python -m pytest -q tests         # expect: 18 passed, 5 skipped (the skipped ones need Postgres)
 ```
 
-To make the variables permanent use `setx RAG_EVAL_HOME "..."` and open a new terminal.
 Optional: run the 5 Postgres tests too: `$env:BENCH_TEST_PG_DSN="postgresql://postgres@localhost:5433/rag_database"` then `pytest` again.
 
 ## Runs
@@ -52,6 +52,7 @@ Close heavy apps first: memory was at about 80% in your screenshots.
 `comparisons.csv` (paired tests, Holm-corrected), `per_query.csv`, `runs_top100.json`, and `manifest.json`
 (git commit, package versions, GPU, Ollama version and model digests, timings, tuned alpha).
 Datasets are in `...\datasets`, embeddings in `...\cache`.
+The local `eval\RAG-Research` data directory is git-ignored.
 
 ## Sanity numbers
 

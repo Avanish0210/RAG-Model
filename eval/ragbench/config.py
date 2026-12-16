@@ -6,13 +6,9 @@ from pathlib import Path
 
 
 def home() -> Path:
-    """Root folder for datasets, embedding caches and results (default: Desktop/RAG-Research).
-
-    On Windows the Desktop is often redirected to OneDrive. If so, set RAG_EVAL_HOME explicitly,
-    for example  setx RAG_EVAL_HOME "C:\\Users\\<you>\\Desktop\\RAG-Research".
-    """
+    """Root folder for datasets, embedding caches and results."""
     env = os.environ.get("RAG_EVAL_HOME")
-    path = Path(env) if env else Path.home() / "Desktop" / "RAG-Research"
+    path = Path(env) if env else Path(__file__).resolve().parents[1] / "RAG-Research"
     path.mkdir(parents=True, exist_ok=True)
     return path
 
