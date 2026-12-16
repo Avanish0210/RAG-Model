@@ -11,7 +11,8 @@ Date: 2026-12-16
 | PostgreSQL ranking ablations | Blocked: PostgreSQL password was not available in `PGPASSWORD` |
 | BM25 no-stemming ablations | Complete, without PostgreSQL |
 | CUDA cross-encoder reranker | Blocked: CUDA PyTorch installation failed with `MemoryError`; no reranker run |
-| ArguAna and SCIDOCS | Not run: the machine reported that its paging file was too small after the install failure |
+| ArguAna plain baseline | Complete |
+| SCIDOCS plain baseline | Complete |
 
 The worktree was clean before these operations, so there were no pre-existing local changes to commit. The earlier result manifests still record `git_dirty: true` from their original runs.
 
@@ -47,23 +48,51 @@ On NFCorpus, the no-stemming difference had Holm-adjusted bootstrap p=0.0280 and
 - [SciFact no-stemming run](./results/results/scifact/20261216-184007/summary.md)
 - NFCorpus no-stemming run: `C:\Users\LENOVO\Desktop\RAG-Research\results\nfcorpus\20261216-184454\summary.md`
 
+## Additional dataset: ArguAna
+
+The plain variant completed with 8,674 documents and 1,401 test queries. Fusion alpha is 0.5 (untuned; this dataset has no train qrels).
+
+| Run | nDCG@10 [95% CI] | Recall@10 | Recall@100 | MRR@10 |
+|---|---:|---:|---:|---:|
+| BM25 | 0.3631 [0.3509, 0.3754] | 0.7545 | 0.9665 | 0.2395 |
+| Dense plain | 0.3959 [0.3844, 0.4077] | 0.8101 | 0.9893 | 0.2643 |
+| RRF dense+BM25 | 0.4002 [0.3887, 0.4117] | 0.8144 | 0.9900 | 0.2681 |
+| Convex fusion | 0.4079 [0.3964, 0.4195] | 0.8244 | 0.9907 | 0.2748 |
+
+Paired Holm-adjusted bootstrap p for convex fusion vs dense is 0.0006; vs BM25 is 0.0006. RRF vs convex fusion is also significant (adjusted bootstrap p=0.0014).
+
+- ArguAna output: `C:\Users\LENOVO\Desktop\RAG-Research\results\arguana\20261216-210637\summary.md`
+
+## Additional dataset: SCIDOCS
+
+The plain variant completed with 25,657 documents and 1,000 test queries. Fusion alpha is 0.5 (untuned; this dataset has no train qrels).
+
+| Run | nDCG@10 [95% CI] | Recall@10 | Recall@100 | MRR@10 |
+|---|---:|---:|---:|---:|
+| BM25 | 0.1565 [0.1438, 0.1695] | 0.1636 | 0.3630 | 0.2730 |
+| Dense plain | 0.2002 [0.1862, 0.2142] | 0.2107 | 0.4392 | 0.3403 |
+| RRF dense+BM25 | 0.1941 [0.1806, 0.2084] | 0.2019 | 0.4409 | 0.3357 |
+| Convex fusion | 0.1969 [0.1833, 0.2110] | 0.2044 | 0.4405 | 0.3415 |
+
+Dense outperformed BM25 (Holm-adjusted bootstrap p=0.0006). Convex fusion did not significantly outperform dense (adjusted bootstrap p=0.3448); RRF did not significantly outperform dense (p=0.2379).
+
+- SCIDOCS output: `C:\Users\LENOVO\Desktop\RAG-Research\results\scidocs\20261216-230037\summary.md`
+
 ## Reranker and additional datasets
 
-The official CUDA PyTorch 2.11.0+cu128 wheel for Python 3.13 was downloaded and its size and SHA-256 verified. Pip failed while unpacking the 2.75 GB wheel with `MemoryError`; `sentence-transformers` was not installed and the cross-encoder was not evaluated. A `torch` package directory is present in the virtual environment, but the failed install may have left it incomplete; verify it before retrying.
+The official CUDA PyTorch 2.11.0+cu128 wheel for Python 3.13 was downloaded and its size and SHA-256 verified. Pip failed while unpacking the 2.75 GB wheel with `MemoryError`; a `uv` retry terminated abnormally, after which Windows reported that the paging file was too small. `sentence-transformers` was not installed and the cross-encoder was not evaluated. The virtual environment's `torch` package is incomplete and currently fails to import.
 
-ArguAna and SCIDOCS runs were not started. Windows reported `The paging file is too small for this operation` while checking resources after the PyTorch install failure. No dataset results should be inferred for these runs.
+The user reports configuring PostgreSQL credentials, but they are not visible to this VS Code process: `PGPASSWORD` is absent from process, user, and machine environment, and the smoke check reports `fe_sendauth: no password supplied`. These PostgreSQL ablations were not run.
 
 ## To finish
 
-1. Restore memory headroom (close heavy applications and/or increase the Windows paging file); verify the `eval/.venv` torch installation state.
-2. Set `PGPASSWORD` locally in the environment used to launch the benchmark; do not put the password in this report.
-3. Rerun the PostgreSQL ablations:
+1. Make the PostgreSQL password available to the VS Code process launching the commands (for example, set `$env:PGPASSWORD` in the same PowerShell session that invokes the commands; do not put the password in this report), then rerun:
    ```powershell
    python -m ragbench.run_baselines --dataset scifact --variants plain --with-pg --pg-ablation --bm25-nostem
    python -m ragbench.run_baselines --dataset nfcorpus --variants plain --with-pg --pg-ablation --bm25-nostem
    ```
-4. Install a CUDA-enabled PyTorch build and `sentence-transformers`, verify `torch.cuda.is_available()`, then run:
+2. Restore Windows paging-file headroom, repair the incomplete `eval/.venv` torch installation, install `sentence-transformers`, verify `torch.cuda.is_available()`, then run:
    ```powershell
    python -m ragbench.run_baselines --dataset scifact --variants plain --rerank cross-encoder/ms-marco-MiniLM-L-6-v2 --rerank-depth 50
    ```
-5. Run the ArguAna and SCIDOCS commands in [eval/README.md](./README.md), adding PostgreSQL only after the credentials are available. Append their results here.
+3. Optionally add PostgreSQL to the ArguAna/SCIDOCS runs after credentials are available if PG baselines are also desired.
