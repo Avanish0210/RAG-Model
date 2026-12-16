@@ -32,11 +32,11 @@ class DenseExact:
 class BM25:
     """Lucene-style BM25 (bm25s), English stop words and Snowball stemming."""
 
-    def __init__(self, doc_ids: list[str], texts: list[str], k1: float = 1.2, b: float = 0.75):
+    def __init__(self, doc_ids: list[str], texts: list[str], k1: float = 1.2, b: float = 0.75, stem: bool = True):
         import bm25s
         import Stemmer
         self._bm25s = bm25s
-        self.stemmer = Stemmer.Stemmer("english")
+        self.stemmer = Stemmer.Stemmer("english") if stem else None
         self.doc_ids = doc_ids
         tokens = bm25s.tokenize(texts, stopwords="en", stemmer=self.stemmer, show_progress=False)
         self.model = bm25s.BM25(k1=k1, b=b, method="lucene")
