@@ -1,0 +1,32 @@
+# One exact Wikipedia title per line. Pick articles whose facts change: statistics, office holders, rankings, versions, records.
+# Replace/extend this list (aim for 150-300 articles). Titles must match Wikipedia exactly.
+List of largest cities
+Population of India
+World population
+List of countries by GDP (nominal)
+Python (programming language)
+Linux kernel
+Tesla, Inc.
+Nvidia
+OpenAI
+Bitcoin
+Tokyo
+Lagos
+Jakarta
+Mumbai
+International Space Station
+Mars exploration
+Prime Minister of the United Kingdom
+President of France
+Chancellor of Germany
+List of current heads of state and government
+FIFA World Cup
+Olympic Games
+Premier League
+Wimbledon Championships
+Eiffel Tower
+Burj Khalifa
+COVID-19 pandemic
+Renewable energy
+Electric vehicle
+Artificial intelligence

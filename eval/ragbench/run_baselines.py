@@ -38,6 +38,37 @@ def tune_alpha(dense_lists, sparse_lists, qids, qrels) -> tuple[float, dict]:
     return alpha, curve
 
 
+def alpha_curve_per_query(dense_lists, sparse_lists, qids, qrels) -> dict:
+    """alpha -> {qid: nDCG@10} for the convex fusion (computed once, reused by the CV selection)."""
+    out = {}
+    for a in ALPHA_GRID:
+        run = retrieval.to_run(qids, [retrieval.convex_fuse(d, s, a, FUSE_DEPTH) for d, s in zip(dense_lists, sparse_lists)])
+        out[a] = metrics.per_query(run, qrels, "ndcg@10")
+    return out
+
+
+def cv_alphas(per_alpha: dict, qids: list[str], folds: int = 5, seed: int = 0) -> tuple[dict, list[float]]:
+    """K-fold cross-validated alpha for datasets with no train split.
+
+    Each query is fused with the alpha chosen on the *other* folds, so the reported number is out-of-fold
+    (no tuning on the evaluated queries). Returns ({qid: alpha}, [alpha chosen per fold]).
+    """
+    rng = np.random.default_rng(seed)
+    order = rng.permutation(len(qids))
+    fold_of = {qids[i]: n % folds for n, i in enumerate(order)}
+    chosen, assign = [], {}
+    for f in range(folds):
+        train = [q for q in qids if fold_of[q] != f]
+        means = {a: float(np.mean([per_alpha[a][q] for q in train])) for a in ALPHA_GRID}
+        best = max(means.values())
+        alpha = min((a for a, v in means.items() if v >= best - 1e-12), key=lambda a: abs(a - 0.5))
+        chosen.append(alpha)
+        for q in qids:
+            if fold_of[q] == f:
+                assign[q] = alpha
+    return assign, chosen
+
+
 def summarize(runs: dict, qrels: dict) -> tuple[dict, dict]:
     per_q = {name: {m: metrics.per_query(run, qrels, m) for m in metrics.METRICS} for name, run in runs.items()}
     summary = {}
@@ -55,11 +86,14 @@ def comparisons(per_q: dict, variants: list[str]) -> list[dict]:
     for v in variants:
         pairs += [(f"dense_{v}", "bm25"), (f"rrf_bm25_{v}", f"dense_{v}"), (f"rrf_bm25_{v}", "bm25"),
                   (f"convex_bm25_{v}", f"dense_{v}"), (f"convex_bm25_{v}", "bm25"), (f"convex_bm25_{v}", f"rrf_bm25_{v}"),
-                  (f"rrf_pgor_{v}", f"dense_{v}"), (f"rrf_pgor_{v}", "pg_or")]
+                  (f"rrf_pgor_{v}", f"dense_{v}"), (f"rrf_pgor_{v}", "pg_or"),
+                  (f"rrf_pgrank_{v}", f"dense_{v}"), (f"rrf_pgrank_{v}", f"rrf_pgor_{v}"),
+                  (f"rrf_pgrank_{v}", f"rrf_bm25_{v}"), (f"convex_cv_bm25_{v}", f"dense_{v}"),
+                  (f"convex_cv_bm25_{v}", f"rrf_bm25_{v}"), (f"convex_cv_bm25_{v}", f"convex_bm25_{v}")]
     if len(variants) > 1:
         a, b = variants[1], variants[0]
         pairs += [(f"dense_{a}", f"dense_{b}"), (f"rrf_bm25_{a}", f"rrf_bm25_{b}")]
-    pairs += [("pg_or", "bm25"), ("pg_or", "pg_and")]
+    pairs += [("pg_or", "bm25"), ("pg_or", "pg_and"), ("pg_rank", "pg_or"), ("pg_rank", "bm25")]
     for n in per_q:
         if n.startswith("pg_or_"):
             pairs += [(n, "pg_or"), (n, "bm25")]
@@ -119,7 +153,10 @@ def write_outputs(out: Path, runs, per_q, summary, comps, meta, qrels):
     if meta.get("smoke_only"):
         lines += ["", "**SMOKE RUN on a subsampled corpus: NOT a benchmark result.**"]
     if meta.get("alpha"):
-        lines += ["", f"Convex-fusion alpha (tuned on {meta['tune_split']}): {meta['alpha']}"]
+        how = f"tuned on {meta['tune_split']}" if meta.get("tune_split") else "untuned default"
+        lines += ["", f"Convex-fusion alpha ({how}): {meta['alpha']}"]
+    if meta.get("cv_alphas"):
+        lines += ["", f"Cross-validated alpha (out-of-fold, {meta.get('cv_folds')} folds) chosen per fold: {meta['cv_alphas']}"]
     (out / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return "\n".join(lines)
 
@@ -170,7 +207,7 @@ def run(args) -> Path:
     if args.bm25_nostem:   # text-analysis ablation: Postgres vs BM25 also differ in analysis
         runs["bm25_nostem"] = retrieval.to_run(qids, retrieval.BM25(doc_ids, texts, stem=False).search(qtexts, DEPTH))
 
-    pg_lists = pg_tune = None
+    pg_lists = pg_tune = pg_rank_lists = None
     if args.with_pg:
         from .pgfts import PgFts
         pg = PgFts(args.pg_dsn, config.PG_SCHEMA, f"fts_{_slug(ds.name).lower()}")
@@ -185,11 +222,13 @@ def run(args) -> Path:
             for rank, norm in PG_ABLATION:
                 runs[f"pg_or_{rank}_n{norm}"] = retrieval.to_run(
                     qids, [pg.search(q, DEPTH, "or", rank, norm) for q in qtexts])
+        pg_rank_lists = [pg.search(q, DEPTH, "or", "rank", 1) for q in qtexts]   # improved PG leg: ts_rank, norm 1
+        runs["pg_rank"] = retrieval.to_run(qids, pg_rank_lists)
         runs["pg_and"] = retrieval.to_run(qids, [pg.search(q, DEPTH, "and") for q in qtexts])
         pg_tune = [pg.search(q, DEPTH, "or") for q in tqtexts] if tune else []
         pg.close()
 
-    alphas, curves = {}, {}
+    alphas, curves, cv_chosen = {}, {}, {}
     rrf_lists: dict[str, list] = {}
     for v in variants:
         emb = make_embedder(args.embedder, v, args.model, config.OLLAMA_URL)
@@ -208,6 +247,8 @@ def run(args) -> Path:
         if pg_lists is not None:
             runs[f"rrf_pgor_{v}"] = retrieval.to_run(
                 qids, [retrieval.rrf_fuse([d, s], depth=FUSE_DEPTH) for d, s in zip(dense_lists, pg_lists)])
+            runs[f"rrf_pgrank_{v}"] = retrieval.to_run(
+                qids, [retrieval.rrf_fuse([d, s], depth=FUSE_DEPTH) for d, s in zip(dense_lists, pg_rank_lists)])
         if tune:
             tdense = dense.search(emb.embed(tqtexts, "query"), DEPTH)
             alpha, curve = tune_alpha(tdense, bm25_tune, tqids, tune.qrels)
@@ -216,6 +257,11 @@ def run(args) -> Path:
             alphas[v] = 0.5
         runs[f"convex_bm25_{v}"] = retrieval.to_run(
             qids, [retrieval.convex_fuse(d, s, alphas[v], FUSE_DEPTH) for d, s in zip(dense_lists, bm25_lists)])
+        if args.cv_folds and len(qids) >= 2 * args.cv_folds:
+            per_alpha = alpha_curve_per_query(dense_lists, bm25_lists, qids, ds.qrels)
+            assign, cv_chosen[v] = cv_alphas(per_alpha, qids, args.cv_folds, args.seed)
+            runs[f"convex_cv_bm25_{v}"] = retrieval.to_run(
+                qids, [retrieval.convex_fuse(d, s, assign[q], FUSE_DEPTH) for q, d, s in zip(qids, dense_lists, bm25_lists)])
 
     if args.rerank:
         from .rerank import make_reranker, rerank_lists
@@ -231,7 +277,7 @@ def run(args) -> Path:
     comps = comparisons(per_q, variants)
     meta = manifest.collect(vars(args), config.OLLAMA_URL if args.embedder == "ollama" else None, args.model)
     meta.update({"dataset": ds.name, "split": ds.split, "n_docs": len(doc_ids), "n_queries": len(qids),
-                 "tune_split": args.tune_split if tune else None, "alpha": alphas, "alpha_curves": curves,
+                 "tune_split": args.tune_split if tune else None, "alpha": alphas, "alpha_curves": curves, "cv_alphas": cv_chosen, "cv_folds": args.cv_folds,
                  "timings": timings, "smoke_only": smoke, "embedder": args.embedder})
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = config.subdir("results", _slug(ds.name), stamp)
@@ -246,6 +292,8 @@ def parse(argv=None):
     ap.add_argument("--split", default="test")
     ap.add_argument("--tune-split", default="train", help="split used to tune the convex-fusion alpha")
     ap.add_argument("--no-tune", action="store_true")
+    ap.add_argument("--cv-folds", type=int, default=5,
+                    help="also report convex fusion with out-of-fold k-fold alpha (0 disables); the honest number when there is no train split")
     ap.add_argument("--variants", default="plain,nomic_prefix", help="embedding prefix variants")
     ap.add_argument("--embedder", choices=["ollama", "fake"], default="ollama")
     ap.add_argument("--model", default=config.EMBED_MODEL)
