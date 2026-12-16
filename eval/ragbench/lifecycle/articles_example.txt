@@ -1,32 +1,181 @@
-# One exact Wikipedia title per line. Pick articles whose facts change: statistics, office holders, rankings, versions, records.
-# Replace/extend this list (aim for 150-300 articles). Titles must match Wikipedia exactly.
-List of largest cities
-Population of India
+# One exact Wikipedia title per line. 179 change-prone pages for lifecycle-v0.
+# Keep snapshots attributable through the generated SOURCES.json.
 World population
+List of countries and dependencies by population
+List of largest cities
+Demographics of India
+Demographics of China
+Demographics of Nigeria
+Demographics of Indonesia
+Demographics of Japan
+Demographics of Brazil
+Demographics of the United States
 List of countries by GDP (nominal)
-Python (programming language)
-Linux kernel
-Tesla, Inc.
-Nvidia
-OpenAI
-Bitcoin
-Tokyo
-Lagos
-Jakarta
-Mumbai
-International Space Station
-Mars exploration
+List of countries by GDP (PPP)
+List of countries by GDP (nominal) per capita
+List of countries by GDP (PPP) per capita
+List of countries by inflation rate
+List of countries by unemployment rate
+List of countries by public debt
+List of countries by exports
+List of countries by renewable electricity production
+List of countries by carbon dioxide emissions
+List of countries by Human Development Index
+List of countries by life expectancy
+List of countries by population growth rate
+List of countries by population density
+List of countries by area
+List of countries by median age
+List of countries by literacy rate
+List of countries by energy consumption
+List of countries by electricity production
+List of countries by oil production
+List of countries by natural gas production
+List of countries by coal production
+List of countries by proven oil reserves
+List of countries by greenhouse gas emissions
 Prime Minister of the United Kingdom
 President of France
 Chancellor of Germany
+President of the United States
+President of India
+Prime Minister of India
+Prime Minister of Japan
+Prime Minister of Canada
+Prime Minister of Australia
+President of Brazil
+President of Mexico
+President of South Africa
+President of Indonesia
+President of South Korea
+President of Ukraine
+President of Russia
+President of China
 List of current heads of state and government
-FIFA World Cup
-Olympic Games
-Premier League
-Wimbledon Championships
-Eiffel Tower
-Burj Khalifa
-COVID-19 pandemic
+United States Senate
+United States House of Representatives
+2024 United Kingdom general election
+2024 United States presidential election
+2024 Indian general election
+2025 German federal election
+2024 South Korean legislative election
+2024 European Parliament election
+2023 Turkish presidential election
+2022 Brazilian general election
+List of members of the United Nations
+NATO
+European Union
+List of countries by military expenditures
+List of countries by infant mortality rate
+List of countries by maternal mortality ratio
+List of countries by obesity rate
+List of countries by number of Internet users
 Renewable energy
+Climate change
+Global warming
+Carbon dioxide in Earth's atmosphere
+Sea level rise
+Global temperature record
+Arctic sea ice decline
+COVID-19 pandemic
+COVID-19 pandemic by country and territory
+World Health Organization
+HIV/AIDS
+Malaria
+Tuberculosis
+Influenza
+Life expectancy
+Population ageing
+International Space Station
+Artemis program
+Mars exploration
+SpaceX
+Falcon 9
+Starship (spacecraft)
+James Webb Space Telescope
+Hubble Space Telescope
+List of spaceflight launches in 2024
+List of spaceflight launches in 2025
+List of exoplanets
+NASA
+European Space Agency
+China National Space Administration
+Starlink
+Python (programming language)
+Linux kernel
+Debian
+Ubuntu
+Android (operating system)
+iOS
+Windows 11
+macOS
+Google Chrome
+Mozilla Firefox
+Microsoft Edge
+OpenAI
+ChatGPT
+Nvidia
+Advanced Micro Devices
+Apple Inc.
+Microsoft
+Google
+Meta Platforms
+Tesla, Inc.
+Toyota
+BYD Company
 Electric vehicle
+List of fastest production cars
+Bitcoin
+Ethereum
+List of cryptocurrencies
+Cryptocurrency
 Artificial intelligence
+Large language model
+Generative artificial intelligence
+Quantum computing
+5G
+Internet of things
+List of smartphone manufacturers
+List of largest technology companies by revenue
+List of companies by market capitalization
+FIFA World Cup
+2022 FIFA World Cup
+2026 FIFA World Cup
+UEFA European Championship
+2024 UEFA European Championship
+Olympic Games
+2024 Summer Olympics
+2028 Summer Olympics
+2026 Winter Olympics
+Paralympic Games
+Premier League
+2024–25 Premier League
+National Basketball Association
+List of NBA champions
+National Football League
+Super Bowl
+List of Formula One World Drivers' Champions
+Formula One
+2024 Formula One World Championship
+2025 Formula One World Championship
+Tour de France
+2024 Tour de France
+Wimbledon Championships
+List of Wimbledon gentlemen's singles champions
+US Open (tennis)
+List of Grand Slam men's singles champions
+UEFA Champions League
+2024 UEFA Champions League final
+List of tallest buildings in the world
+List of tallest structures in the world
+Burj Khalifa
+Eiffel Tower
+List of highest mountains on Earth
+List of busiest airports by passenger traffic
+List of busiest container ports
+List of busiest railway stations
+List of airlines by passenger numbers
+List of longest rivers
+Amazon rainforest
+Deforestation
+List of countries by forest area

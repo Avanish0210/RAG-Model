@@ -13,8 +13,33 @@ Initial checks: 2026-12-16; remaining runs completed: 2026-12-17
 | Cross-encoder reranker | Complete on CPU; CUDA inference on the RTX 3050 failed with out-of-memory errors |
 | ArguAna plain baseline | Complete |
 | SCIDOCS plain baseline | Complete |
+| Week 4 PostgreSQL baselines | Complete for SciFact, NFCorpus, ArguAna, and SCIDOCS |
+| Full evaluation tests | 37 passed, including PostgreSQL tests |
+| Lifecycle build and evaluation | Pending: `LIFECYCLE_CONTACT` is not available to the process running the builder |
 
 The worktree was clean before these operations, so there were no pre-existing local changes to commit. The earlier result manifests still record `git_dirty: true` from their original runs.
+
+## Week 4 PostgreSQL baselines
+
+Runs use the canonical `eval/RAG-Research` data root, cached embeddings, PostgreSQL, and five-fold cross-validated alpha. ArguAna and SCIDOCS have no train split; their CV-alpha rows use out-of-fold evaluation on their test-query pool, not train-set tuning.
+
+| Dataset | BM25 | Dense | `pg_rank` | RRF BM25 | RRF `pg_rank` | Convex BM25 | CV-alpha BM25 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| SciFact | 0.6791 | 0.7021 | 0.5977 | 0.7338 | 0.6983 | 0.7450 | 0.7420 |
+| NFCorpus | 0.3187 | 0.3416 | 0.3039 | 0.3560 | 0.3487 | 0.3590 | 0.3602 |
+| ArguAna | 0.3631 | 0.3959 | 0.2492 | 0.4002 | 0.3532 | 0.4079 | 0.4073 |
+| SCIDOCS | 0.1565 | 0.2002 | 0.1229 | 0.1941 | 0.1764 | 0.1969 | 0.2048 |
+
+Values are nDCG@10. `pg_rank` improves substantially over the default PostgreSQL OR leg, but remains below BM25 on all four datasets. CV-alpha is close to the train-tuned convex result on SciFact/NFCorpus; on test-only ArguAna/SCIDOCS it gives out-of-fold scores of 0.4073/0.2048.
+
+| Dataset | Results |
+|---|---|
+| SciFact | [summary](./RAG-Research/results/scifact/20261217-030027/summary.md) · [manifest](./RAG-Research/results/scifact/20261217-030027/manifest.json) |
+| NFCorpus | [summary](./RAG-Research/results/nfcorpus/20261217-031251/summary.md) · [manifest](./RAG-Research/results/nfcorpus/20261217-031251/manifest.json) |
+| ArguAna | [summary](./RAG-Research/results/arguana/20261217-033257/summary.md) · [manifest](./RAG-Research/results/arguana/20261217-033257/manifest.json) |
+| SCIDOCS | [summary](./RAG-Research/results/scidocs/20261217-034109/summary.md) · [manifest](./RAG-Research/results/scidocs/20261217-034109/manifest.json) |
+
+The manifests record `git_dirty: true` because the lifecycle title list was still being prepared when these runs were launched.
 
 ## Existing result analysis
 

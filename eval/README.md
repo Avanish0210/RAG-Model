@@ -107,5 +107,7 @@ python -m ragbench.lifecycle.build_lifecycle --articles ragbench\lifecycle\artic
 python -m ragbench.lifecycle.run_lifecycle --dataset lifecycle-v0 --variants plain
 ```
 
+The `$env:` assignment applies only to that PowerShell process. For future VS Code processes on Windows, set a persistent user variable locally with `[Environment]::SetEnvironmentVariable('LIFECYCLE_CONTACT', 'you@example.com', 'User')`, replacing the example with your email, then restart VS Code. Do not commit a real contact address.
+
 Wikipedia text is CC BY-SA 4.0; `SOURCES.json` records title + revision ids for attribution. Queries from the built-in
 heuristic are *cloze style* (changed value masked); report that limitation, or pass a `query_fn` backed by an LLM for natural questions.
