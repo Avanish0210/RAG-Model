@@ -146,7 +146,9 @@ public class HybridSearchRepository {
                 SELECT id::text,
                        content,
                        metadata::text,
-                       ts_rank_cd(searchable_text, to_tsquery('english', ?)) AS score
+                       -- ts_rank, length-normalised (flag 1). Measured on BEIR: ts_rank_cd (cover density) with an OR query
+                       -- loses ~0.14-0.38 nDCG@10 vs BM25 and made hybrid worse than dense-only; ts_rank closes ~80% of that gap.
+                       ts_rank(searchable_text, to_tsquery('english', ?), 1) AS score
                 FROM vector_store
                 WHERE metadata ->> 'userId' = ?
                   AND metadata ->> 'active' = 'true'
