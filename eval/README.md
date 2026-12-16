@@ -63,4 +63,31 @@ If yours is far from that, data loading is wrong: send me `manifest.json` and `s
 * `--with-pg` creates schema `bench` in `rag_database` (separate from the app's tables). Remove with `DROP SCHEMA bench CASCADE;`.
 * Convex fusion's alpha is tuned on the `train` split and reported on `test` (no tuning on test).
 * `--subsample-docs` / `--limit-queries` runs are flagged `smoke_only`; never quote them.
-* Cross-encoder reranking is not in this version.
+
+## Week 3: explain the PostgreSQL gap, headroom, reranker, more datasets
+
+Embeddings are cached, so re-running a dataset with `--variants plain` reuses them (minutes, not hours).
+Use your own timestamp folders; `<ts>` is the folder name under `results\<dataset>\`.
+
+1. **Headroom of adaptive fusion** (no recompute; uses the `per_query.csv` you already have):
+   ```powershell
+   python -m ragbench.oracle "$env:RAG_EVAL_HOME\results\scifact\<ts>"
+   python -m ragbench.oracle "$env:RAG_EVAL_HOME\results\nfcorpus\<ts>"
+   ```
+   Writes `oracle.md` next to the results.
+2. **Why is PostgreSQL ranking weak?** Tries `ts_rank`, and normalisation flags 1/2/32, plus BM25 without stemming:
+   ```powershell
+   python -m ragbench.run_baselines --dataset scifact  --variants plain --with-pg --pg-ablation --bm25-nostem
+   python -m ragbench.run_baselines --dataset nfcorpus --variants plain --with-pg --pg-ablation --bm25-nostem
+   ```
+3. **Cross-encoder reranker** (reranks the top 50 of RRF dense+BM25). It needs `pip install sentence-transformers`, and a CUDA build of torch to use the GPU
+   (get the exact command from pytorch.org; check with `python -c "import torch; print(torch.cuda.is_available())"`):
+   ```powershell
+   python -m ragbench.run_baselines --dataset scifact --variants plain --rerank cross-encoder/ms-marco-MiniLM-L-6-v2 --rerank-depth 50
+   ```
+4. **More datasets** (these have only a `test` split, so fusion alpha stays 0.5, untuned; that is reported):
+   ```powershell
+   python -m ragbench.run_baselines --dataset arguana --variants plain --with-pg   # about 8.7k docs, ~13 min to embed
+   python -m ragbench.run_baselines --dataset scidocs --variants plain --with-pg   # about 25.7k docs, ~39 min
+   ```
+   Time estimates assume your measured 11 docs/s. If Ollama is on the CPU that is the reason; fix that first (see `ragbench.smoke`).

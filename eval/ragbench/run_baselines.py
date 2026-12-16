@@ -19,6 +19,8 @@ from .embed import FakeEmbedder, OllamaEmbedder, embed_corpus_cached, _slug
 
 DEPTH = 200          # candidates kept per retriever; recall@100 needs >= 100
 FUSE_DEPTH = 100
+# PostgreSQL ranking variants tried against the app's default (ts_rank_cd, norm 0) to explain its weakness
+PG_ABLATION = [("cd", 1), ("cd", 2), ("cd", 32), ("rank", 0), ("rank", 1), ("rank", 32)]
 ALPHA_GRID = [round(a / 10, 1) for a in range(11)]
 
 
@@ -58,6 +60,13 @@ def comparisons(per_q: dict, variants: list[str]) -> list[dict]:
         a, b = variants[1], variants[0]
         pairs += [(f"dense_{a}", f"dense_{b}"), (f"rrf_bm25_{a}", f"rrf_bm25_{b}")]
     pairs += [("pg_or", "bm25"), ("pg_or", "pg_and")]
+    for n in per_q:
+        if n.startswith("pg_or_"):
+            pairs += [(n, "pg_or"), (n, "bm25")]
+        elif n.startswith("rerank_"):
+            pairs += [(n, f"rrf_bm25_{variants[0]}"), (n, f"dense_{variants[0]}")]
+        elif n == "bm25_nostem":
+            pairs += [(n, "bm25")]
     rows = []
     for a, b in pairs:
         if a in have and b in have:
@@ -158,6 +167,8 @@ def run(args) -> Path:
     timings["bm25_query_ms_per_q"] = 1000 * (time.time() - t) / max(len(qids), 1)
     bm25_tune = bm25.search(tqtexts, DEPTH) if tune else []
     runs["bm25"] = retrieval.to_run(qids, bm25_lists)
+    if args.bm25_nostem:   # text-analysis ablation: Postgres vs BM25 also differ in analysis
+        runs["bm25_nostem"] = retrieval.to_run(qids, retrieval.BM25(doc_ids, texts, stem=False).search(qtexts, DEPTH))
 
     pg_lists = pg_tune = None
     if args.with_pg:
@@ -170,11 +181,16 @@ def run(args) -> Path:
         pg_lists = [pg.search(q, DEPTH, "or") for q in qtexts]
         timings["pg_fts_or_query_ms_per_q"] = 1000 * (time.time() - t) / max(len(qids), 1)
         runs["pg_or"] = retrieval.to_run(qids, pg_lists)
+        if args.pg_ablation:
+            for rank, norm in PG_ABLATION:
+                runs[f"pg_or_{rank}_n{norm}"] = retrieval.to_run(
+                    qids, [pg.search(q, DEPTH, "or", rank, norm) for q in qtexts])
         runs["pg_and"] = retrieval.to_run(qids, [pg.search(q, DEPTH, "and") for q in qtexts])
         pg_tune = [pg.search(q, DEPTH, "or") for q in tqtexts] if tune else []
         pg.close()
 
     alphas, curves = {}, {}
+    rrf_lists: dict[str, list] = {}
     for v in variants:
         emb = make_embedder(args.embedder, v, args.model, config.OLLAMA_URL)
         cache = config.subdir("cache", "emb", _slug(ds.name), _slug(emb.model), v)
@@ -187,8 +203,8 @@ def run(args) -> Path:
         dense_lists = dense.search(qv, DEPTH)
         timings[f"dense_exact_query_ms_per_q_{v}"] = 1000 * (time.time() - t) / max(len(qids), 1)
         runs[f"dense_{v}"] = retrieval.to_run(qids, dense_lists)
-        runs[f"rrf_bm25_{v}"] = retrieval.to_run(
-            qids, [retrieval.rrf_fuse([d, s], depth=FUSE_DEPTH) for d, s in zip(dense_lists, bm25_lists)])
+        rrf_lists[v] = [retrieval.rrf_fuse([d, s], depth=FUSE_DEPTH) for d, s in zip(dense_lists, bm25_lists)]
+        runs[f"rrf_bm25_{v}"] = retrieval.to_run(qids, rrf_lists[v])
         if pg_lists is not None:
             runs[f"rrf_pgor_{v}"] = retrieval.to_run(
                 qids, [retrieval.rrf_fuse([d, s], depth=FUSE_DEPTH) for d, s in zip(dense_lists, pg_lists)])
@@ -200,6 +216,16 @@ def run(args) -> Path:
             alphas[v] = 0.5
         runs[f"convex_bm25_{v}"] = retrieval.to_run(
             qids, [retrieval.convex_fuse(d, s, alphas[v], FUSE_DEPTH) for d, s in zip(dense_lists, bm25_lists)])
+
+    if args.rerank:
+        from .rerank import make_reranker, rerank_lists
+        v0 = variants[0]
+        reranker = make_reranker(args.rerank)
+        by_id = dict(zip(doc_ids, texts))
+        t_rr = time.time()
+        rr_lists = rerank_lists(reranker, qtexts, rrf_lists[v0], by_id, args.rerank_depth, FUSE_DEPTH)
+        timings["rerank_ms_per_q"] = 1000 * (time.time() - t_rr) / max(len(qids), 1)
+        runs[f"rerank_{_slug(args.rerank)}_{v0}"] = retrieval.to_run(qids, rr_lists)
 
     per_q, summary = summarize(runs, ds.qrels)
     comps = comparisons(per_q, variants)
@@ -227,6 +253,10 @@ def parse(argv=None):
     ap.add_argument("--pg-dsn", default=config.PG_DSN)
     ap.add_argument("--subsample-docs", type=int, default=0, help="SMOKE ONLY: keep about N documents")
     ap.add_argument("--limit-queries", type=int, default=0, help="SMOKE ONLY")
+    ap.add_argument("--pg-ablation", action="store_true", help="with --with-pg: try ts_rank / normalisation variants")
+    ap.add_argument("--bm25-nostem", action="store_true", help="also run BM25 without stemming (analyzer ablation)")
+    ap.add_argument("--rerank", default="", help="cross-encoder model name (e.g. cross-encoder/ms-marco-MiniLM-L-6-v2)")
+    ap.add_argument("--rerank-depth", type=int, default=50, help="how many RRF candidates to rerank")
     ap.add_argument("--seed", type=int, default=0)
     return ap.parse_args(argv)
 

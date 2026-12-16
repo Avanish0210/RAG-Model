@@ -47,7 +47,12 @@ class PgFts:
         c.execute(f"CREATE INDEX {self.table}_tsv_idx ON {self.fq} USING gin (tsv)")
         c.execute(f"ANALYZE {self.fq}")
 
-    def search(self, query: str, k: int, mode: str = "or") -> list[tuple[str, float]]:
+    def search(self, query: str, k: int, mode: str = "or", rank: str = "cd", norm: int = 0) -> list[tuple[str, float]]:
+        """rank: 'cd' = ts_rank_cd (the app), 'rank' = ts_rank.
+        norm: Postgres normalisation bit mask (1 = 1+log(length), 2 = /length, 32 = r/(r+1), ...)."""
+        if rank not in ("cd", "rank") or not isinstance(norm, int) or not 0 <= norm <= 63:
+            raise ValueError("rank must be 'cd' or 'rank'; norm an int in 0..63")
+        rank_fn = "ts_rank_cd" if rank == "cd" else "ts_rank"
         if mode == "or":
             q = or_query(query)
             if not q:
@@ -57,7 +62,7 @@ class PgFts:
             fn, arg = "plainto_tsquery", query
         else:
             raise ValueError("mode must be 'or' or 'and'")
-        sql = (f"SELECT doc_id, ts_rank_cd(tsv, {fn}('english', %s)) AS s FROM {self.fq} "
+        sql = (f"SELECT doc_id, {rank_fn}(tsv, {fn}('english', %s), {norm}) AS s FROM {self.fq} "
                f"WHERE tsv @@ {fn}('english', %s) ORDER BY s DESC, doc_id LIMIT %s")
         with self.conn.cursor() as cur:
             cur.execute(sql, (arg, arg, k))
