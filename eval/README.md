@@ -92,3 +92,20 @@ Use your own timestamp folders; `<ts>` is the folder name under `results\<datase
    python -m ragbench.run_baselines --dataset scidocs --variants plain --with-pg   # about 25.7k docs, ~39 min
    ```
    Time estimates assume your measured 11 docs/s. If Ollama is on the CPU that is the reason; fix that first (see `ragbench.smoke`).
+
+## Week 4: hybrid with the improved PostgreSQL leg, cross-validated alpha, lifecycle benchmark
+
+New runs in `run_baselines` (no flags needed beyond `--with-pg`): `pg_rank` (OR query, `ts_rank`, norm 1), `rrf_pgrank_<v>`
+(dense + that leg), and `convex_cv_bm25_<v>` (5-fold, out-of-fold alpha; `--cv-folds 0` disables). Use the CV row, not the
+untuned 0.5 row, for datasets without a train split (ArguAna, SCIDOCS).
+
+Lifecycle benchmark (the paper's main contribution; see `ragbench/lifecycle/`):
+
+```powershell
+$env:LIFECYCLE_CONTACT = "you@example.com"      # goes into the Wikimedia User-Agent
+python -m ragbench.lifecycle.build_lifecycle --articles ragbench\lifecycle\articles_example.txt --start 2022-01-01 --end 2026-11-30 --snapshots 8
+python -m ragbench.lifecycle.run_lifecycle --dataset lifecycle-v0 --variants plain
+```
+
+Wikipedia text is CC BY-SA 4.0; `SOURCES.json` records title + revision ids for attribution. Queries from the built-in
+heuristic are *cloze style* (changed value masked); report that limitation, or pass a `query_fn` backed by an LLM for natural questions.
