@@ -1,6 +1,6 @@
 # Retrieval benchmark follow-up
 
-Date: 2026-12-16
+Initial checks: 2026-12-16; remaining runs completed: 2026-12-17
 
 ## Status
 
@@ -8,9 +8,9 @@ Date: 2026-12-16
 |---|---|
 | Existing SciFact/NFCorpus oracle analysis | Complete |
 | Ollama GPU check | Complete: GPU use confirmed |
-| PostgreSQL ranking ablations | Blocked: PostgreSQL password was not available in `PGPASSWORD` |
-| BM25 no-stemming ablations | Complete, without PostgreSQL |
-| CUDA cross-encoder reranker | Blocked: CUDA PyTorch installation failed with `MemoryError`; no reranker run |
+| PostgreSQL ranking ablations | Complete |
+| BM25 no-stemming ablations | Complete |
+| Cross-encoder reranker | Complete on CPU; CUDA inference on the RTX 3050 failed with out-of-memory errors |
 | ArguAna plain baseline | Complete |
 | SCIDOCS plain baseline | Complete |
 
@@ -32,11 +32,11 @@ SciFact: dense wins 75 queries, BM25 wins 59, 166 tie (30 are zero for both); pe
 
 ## Runtime and GPU check
 
-`python -m ragbench.smoke` confirmed Ollama was reachable, `nomic-embed-text` returned 768-dimensional vectors, and Ollama reported `0.34 GB in VRAM of 0.34 GB` for the model. The NVIDIA GPU is an RTX 3050 Laptop GPU with 6 GB VRAM (driver 581.86; CUDA driver support 13.0). The optional PostgreSQL check failed because no password was supplied for `localhost:5433/rag_database`.
+`python -m ragbench.smoke` confirmed Ollama was reachable, `nomic-embed-text` returned 768-dimensional vectors, and Ollama reported `0.34 GB in VRAM of 0.34 GB` for the model. The NVIDIA GPU is an RTX 3050 Laptop GPU with 6 GB VRAM (driver 581.86; CUDA driver support 13.0). PostgreSQL connectivity and pgvector were verified after configuring the local password file.
 
-## No-stemming runs (without PostgreSQL)
+## Initial no-stemming runs (without PostgreSQL)
 
-Document embeddings were reused from the existing caches. The PostgreSQL `ts_rank`/normalization ablations could not run, so these results isolate only the BM25 stemming setting.
+Document embeddings were reused from the existing caches. These initial runs isolated the BM25 stemming setting; PostgreSQL variants were measured separately below.
 
 | Dataset | BM25 nDCG@10 | BM25 without stemming | Difference | Dense | RRF dense+BM25 | Convex fusion |
 |---|---:|---:|---:|---:|---:|---:|
@@ -47,6 +47,22 @@ On NFCorpus, the no-stemming difference had Holm-adjusted bootstrap p=0.0280 and
 
 - [SciFact no-stemming run](./results/results/scifact/20261216-184007/summary.md)
 - NFCorpus no-stemming run: `C:\Users\LENOVO\Desktop\RAG-Research\results\nfcorpus\20261216-184454\summary.md`
+
+## PostgreSQL ranking ablations
+
+Both runs used the existing embeddings and added `--with-pg --pg-ablation --bm25-nostem`. `ts_rank` substantially improved over the default `ts_rank_cd` in both datasets, but it did not beat BM25 on SciFact. On NFCorpus, the best PostgreSQL variant was close to BM25, with no statistically significant difference in the paired tests.
+
+| Dataset | Default `ts_rank_cd` | Best `ts_rank_cd` variant | Best `ts_rank` variant | BM25 | BM25 no stem |
+|---|---:|---:|---:|---:|---:|
+| SciFact | 0.3201 | norm 2: 0.4019 | norm 1: 0.5977 | 0.6791 | 0.6625 |
+| NFCorpus | 0.2371 | norm 1: 0.2451 | norm 1: 0.3039 | 0.3187 | 0.3053 |
+
+On SciFact, best `ts_rank` (norm 1) remained 0.0814 below BM25 (Holm-adjusted bootstrap p=0.0023). On NFCorpus, best `ts_rank` (norm 1) was 0.0149 below BM25; that difference was not significant (adjusted bootstrap p=0.1498, Wilcoxon p=0.0598). Removing BM25 stemming did not help either dataset.
+
+- SciFact PostgreSQL ablation: `C:\Users\LENOVO\OneDrive\Documents\RAG Models\standardRag\eval\results\results\scifact\20261217-001028\summary.md`
+- NFCorpus PostgreSQL ablation: `C:\Users\LENOVO\Desktop\RAG-Research\results\nfcorpus\20261217-001509\summary.md`
+
+PostgreSQL and pgvector connectivity were confirmed using the local `%APPDATA%\postgresql\pgpass.conf` file; the password was not exposed in command output or this report.
 
 ## Additional dataset: ArguAna
 
@@ -78,21 +94,20 @@ Dense outperformed BM25 (Holm-adjusted bootstrap p=0.0006). Convex fusion did no
 
 - SCIDOCS output: `C:\Users\LENOVO\Desktop\RAG-Research\results\scidocs\20261216-230037\summary.md`
 
-## Reranker and additional datasets
+## Cross-encoder reranker
 
-The official CUDA PyTorch 2.11.0+cu128 wheel for Python 3.13 was downloaded and its size and SHA-256 verified. Pip failed while unpacking the 2.75 GB wheel with `MemoryError`; a `uv` retry terminated abnormally, after which Windows reported that the paging file was too small. `sentence-transformers` was not installed and the cross-encoder was not evaluated. The virtual environment's `torch` package is incomplete and currently fails to import.
+Installed CUDA-enabled PyTorch 2.11.0+cu128 and `sentence-transformers` 6.3.0. PyTorch detects the NVIDIA GeForce RTX 3050 6GB GPU. However, cross-encoder inference on CUDA failed with CUDA out-of-memory errors even for batch size 1 and short inputs. The complete baseline was therefore run on CPU with batch size 4 and rerank depth 50; the dataset embeddings were reused.
 
-The user reports configuring PostgreSQL credentials, but they are not visible to this VS Code process: `PGPASSWORD` is absent from process, user, and machine environment, and the smoke check reports `fe_sendauth: no password supplied`. These PostgreSQL ablations were not run.
+| Run | nDCG@10 [95% CI] | Recall@10 | Recall@100 | MRR@10 |
+|---|---:|---:|---:|---:|
+| Rerank cross-encoder/ms-marco-MiniLM-L-6-v2 (CPU) | 0.6945 [0.6505, 0.7368] | 0.8256 | 0.9550 | 0.6619 |
 
-## To finish
+Compared with RRF dense+BM25, reranking was lower by 0.0394 nDCG@10 (Holm-adjusted bootstrap p=0.0200; Wilcoxon p=0.0332). It did not differ significantly from dense alone (difference -0.0077; adjusted bootstrap p=0.5818, Wilcoxon p=0.5605). This CPU result is a baseline only and does not establish GPU performance.
 
-1. Make the PostgreSQL password available to the VS Code process launching the commands (for example, set `$env:PGPASSWORD` in the same PowerShell session that invokes the commands; do not put the password in this report), then rerun:
-   ```powershell
-   python -m ragbench.run_baselines --dataset scifact --variants plain --with-pg --pg-ablation --bm25-nostem
-   python -m ragbench.run_baselines --dataset nfcorpus --variants plain --with-pg --pg-ablation --bm25-nostem
-   ```
-2. Restore Windows paging-file headroom, repair the incomplete `eval/.venv` torch installation, install `sentence-transformers`, verify `torch.cuda.is_available()`, then run:
-   ```powershell
-   python -m ragbench.run_baselines --dataset scifact --variants plain --rerank cross-encoder/ms-marco-MiniLM-L-6-v2 --rerank-depth 50
-   ```
-3. Optionally add PostgreSQL to the ArguAna/SCIDOCS runs after credentials are available if PG baselines are also desired.
+- SciFact reranker output: [summary](./results/results/scifact/20261217-012522/summary.md), [manifest](./results/results/scifact/20261217-012522/manifest.json)
+
+The runner now accepts `--rerank-batch-size` and `--rerank-device` to accommodate constrained hardware; defaults remain batch size 16 and automatic device selection.
+
+## Remaining optional follow-up
+
+The requested runs and CPU reranker baseline are complete. If GPU reranker numbers are required, diagnose the CUDA inference OOM on this Windows/RTX 3050 setup and rerun the SciFact command with `--rerank-device cuda` after it is resolved. PostgreSQL can optionally be added to ArguAna/SCIDOCS if those comparisons are desired.

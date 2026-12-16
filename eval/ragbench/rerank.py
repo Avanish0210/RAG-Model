@@ -30,8 +30,9 @@ class OverlapReranker:
         return [len(q & set(re.findall(r"\w+", t.lower()))) / max(len(q), 1) for t in texts]
 
 
-def make_reranker(name: str):
-    return OverlapReranker() if name == "overlap-test" else CrossEncoderReranker(name)
+def make_reranker(name: str, batch_size: int = 16, device: str | None = None):
+    return OverlapReranker() if name == "overlap-test" else CrossEncoderReranker(
+        name, device=device, batch_size=batch_size)
 
 
 def rerank_lists(reranker, queries: list[str], candidate_lists: list[list], texts_by_id: dict[str, str],

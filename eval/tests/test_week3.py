@@ -41,13 +41,17 @@ def test_bm25_nostem_differs_from_stemmed():
 def test_pipeline_rerank_and_bm25_nostem(home):
     out = run_baselines.run(run_baselines.parse(
         ["--dataset", "synth", "--embedder", "fake", "--variants", "plain", "--bm25-nostem",
-         "--rerank", "overlap-test", "--rerank-depth", "20"]))
+         "--rerank", "overlap-test", "--rerank-depth", "20", "--rerank-batch-size", "4", "--rerank-device", "cpu"]))
     names = {r["run"] for r in csv.DictReader(open(out / "summary.csv", encoding="utf-8"))}
     assert {"bm25_nostem", "rerank_overlap-test_plain"} <= names
     comps = (out / "comparisons.csv").read_text(encoding="utf-8")
     assert "rerank_overlap-test_plain" in comps and "bm25_nostem" in comps
     pq = oracle.load(out / "per_query.csv")
     assert oracle.analyse(pq, "dense_plain", "bm25", "convex_bm25_plain")["n_queries"] == 32
+    import json
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["args"]["rerank_batch_size"] == 4
+    assert manifest["args"]["rerank_device"] == "cpu"
 
 
 DSN = os.environ.get("BENCH_TEST_PG_DSN")

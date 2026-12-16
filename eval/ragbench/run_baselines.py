@@ -220,7 +220,7 @@ def run(args) -> Path:
     if args.rerank:
         from .rerank import make_reranker, rerank_lists
         v0 = variants[0]
-        reranker = make_reranker(args.rerank)
+        reranker = make_reranker(args.rerank, batch_size=args.rerank_batch_size, device=args.rerank_device)
         by_id = dict(zip(doc_ids, texts))
         t_rr = time.time()
         rr_lists = rerank_lists(reranker, qtexts, rrf_lists[v0], by_id, args.rerank_depth, FUSE_DEPTH)
@@ -257,6 +257,8 @@ def parse(argv=None):
     ap.add_argument("--bm25-nostem", action="store_true", help="also run BM25 without stemming (analyzer ablation)")
     ap.add_argument("--rerank", default="", help="cross-encoder model name (e.g. cross-encoder/ms-marco-MiniLM-L-6-v2)")
     ap.add_argument("--rerank-depth", type=int, default=50, help="how many RRF candidates to rerank")
+    ap.add_argument("--rerank-batch-size", type=int, default=16, help="cross-encoder inference batch size")
+    ap.add_argument("--rerank-device", choices=["cpu", "cuda"], help="device for cross-encoder inference (default: auto)")
     ap.add_argument("--seed", type=int, default=0)
     return ap.parse_args(argv)
 
