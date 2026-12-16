@@ -1,0 +1,77 @@
+{
+  "timestamp": "2026-12-17T00:15:05+05:30",
+  "python": "3.13.14",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "packages": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "bm25s": "0.3.17",
+    "PyStemmer": "3.2.1",
+    "requests": "2.34.2",
+    "psycopg": "3.3.10",
+    "ranx": "0.3.21"
+  },
+  "git_commit": "8889ae5b8c4e700255c072382a29db3349cc8d2a",
+  "git_dirty": true,
+  "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU, 6144 MiB, 581.86",
+  "args": {
+    "dataset": "nfcorpus",
+    "split": "test",
+    "tune_split": "train",
+    "no_tune": false,
+    "variants": "plain",
+    "embedder": "ollama",
+    "model": "nomic-embed-text:latest",
+    "with_pg": true,
+    "pg_dsn": "postgresql://postgres@localhost:5433/rag_database",
+    "subsample_docs": 0,
+    "limit_queries": 0,
+    "pg_ablation": true,
+    "bm25_nostem": true,
+    "rerank": "",
+    "rerank_depth": 50,
+    "seed": 0
+  },
+  "ollama_version": "0.40.22",
+  "ollama_models": [
+    {
+      "name": "nomic-embed-text:latest",
+      "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+      "size": 274302450
+    }
+  ],
+  "dataset": "nfcorpus",
+  "split": "test",
+  "n_docs": 3633,
+  "n_queries": 323,
+  "tune_split": "train",
+  "alpha": {
+    "plain": 0.5
+  },
+  "alpha_curves": {
+    "plain": {
+      "0.0": 0.3154641660504266,
+      "0.1": 0.33310323329968133,
+      "0.2": 0.33974365567101283,
+      "0.3": 0.3471287519420668,
+      "0.4": 0.3521331749188011,
+      "0.5": 0.3548433005515489,
+      "0.6": 0.3536274838610518,
+      "0.7": 0.3506570556501218,
+      "0.8": 0.34716186557919543,
+      "0.9": 0.3415190220243355,
+      "1.0": 0.3351496419799683
+    }
+  },
+  "timings": {
+    "bm25_index_s": 1.0118889808654785,
+    "bm25_query_ms_per_q": 0.25787073023178997,
+    "pg_fts_index_s": 1.4167959690093994,
+    "pg_fts_or_query_ms_per_q": 6.279022701015413,
+    "embed_corpus_s_plain": 0.048952579498291016,
+    "dense_exact_query_ms_per_q_plain": 0.23417945247685576
+  },
+  "smoke_only": false,
+  "embedder": "ollama"
+}

@@ -1,0 +1,61 @@
+{
+  "timestamp": "2026-12-16T23:00:33+05:30",
+  "python": "3.13.14",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "packages": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "bm25s": "0.3.17",
+    "PyStemmer": "3.2.1",
+    "requests": "2.34.2",
+    "psycopg": "3.3.10",
+    "ranx": "0.3.21"
+  },
+  "git_commit": "7fba1e96d5f03b84f58fc689393a0658aa014e29",
+  "git_dirty": true,
+  "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU, 6144 MiB, 581.86",
+  "args": {
+    "dataset": "scidocs",
+    "split": "test",
+    "tune_split": "train",
+    "no_tune": false,
+    "variants": "plain",
+    "embedder": "ollama",
+    "model": "nomic-embed-text:latest",
+    "with_pg": false,
+    "pg_dsn": "postgresql://postgres@localhost:5433/rag_database",
+    "subsample_docs": 0,
+    "limit_queries": 0,
+    "pg_ablation": false,
+    "bm25_nostem": false,
+    "rerank": "",
+    "rerank_depth": 50,
+    "seed": 0
+  },
+  "ollama_version": "0.40.22",
+  "ollama_models": [
+    {
+      "name": "nomic-embed-text:latest",
+      "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+      "size": 274302450
+    }
+  ],
+  "dataset": "scidocs",
+  "split": "test",
+  "n_docs": 25657,
+  "n_queries": 1000,
+  "tune_split": null,
+  "alpha": {
+    "plain": 0.5
+  },
+  "alpha_curves": {},
+  "timings": {
+    "bm25_index_s": 3.7444989681243896,
+    "bm25_query_ms_per_q": 0.44588613510131836,
+    "embed_corpus_s_plain": 186.3353304862976,
+    "dense_exact_query_ms_per_q_plain": 0.674513578414917
+  },
+  "smoke_only": false,
+  "embedder": "ollama"
+}
