@@ -118,7 +118,7 @@ def test_pipeline_with_pg(tmp_path, monkeypatch):
     out = run_baselines.run(run_baselines.parse(
         ["--dataset", "synth", "--embedder", "fake", "--variants", "plain", "--with-pg", "--pg-dsn", DSN]))
     summary = (out / "summary.csv").read_text(encoding="utf-8")
-    for name in ["pg_or", "pg_and", "rrf_pgor_plain"]:
+    for name in ["pg_or", "pg_and", "pg_rank", "rrf_pgor_plain", "rrf_pgrank_plain"]:
         assert name in summary
     import psycopg
     with psycopg.connect(DSN, autocommit=True) as c:
