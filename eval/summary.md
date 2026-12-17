@@ -15,7 +15,7 @@ Initial checks: 2026-12-16; remaining runs completed: 2026-12-17
 | SCIDOCS plain baseline | Complete |
 | Week 4 PostgreSQL baselines | Complete for SciFact, NFCorpus, ArguAna, and SCIDOCS |
 | Full evaluation tests | 37 passed, including PostgreSQL tests |
-| Lifecycle build and evaluation | Pending: `LIFECYCLE_CONTACT` is not available to the process running the builder |
+| Lifecycle build and evaluation | Complete |
 
 The worktree was clean before these operations, so there were no pre-existing local changes to commit. The earlier result manifests still record `git_dirty: true` from their original runs.
 
@@ -40,6 +40,25 @@ Values are nDCG@10. `pg_rank` improves substantially over the default PostgreSQL
 | SCIDOCS | [summary](./RAG-Research/results/scidocs/20261217-034109/summary.md) · [manifest](./RAG-Research/results/scidocs/20261217-034109/manifest.json) |
 
 The manifests record `git_dirty: true` because the lifecycle title list was still being prepared when these runs were launched.
+
+## Lifecycle benchmark
+
+The lifecycle build completed with 179 titles, 36,205 documents, 1,032 queries, and 8 snapshots per requested date range where available. Several listed titles had sparse or zero snapshots. Generated queries were inspected: they are not consistently sensible cloze questions. The built-in generator appears to remove values/number-like spans and may leave blank sentence fragments (for example “the ... are ...”, partial election facts, or prose with missing nouns and values). They should therefore be treated as a weak, heuristic cloze/fragment benchmark rather than natural-language questions.
+
+The all-scope run shows stale versions crowding the top 10 and recency decay strongly improving changed-query Latest@1:
+
+| Method / scope | Changed nDCG@10 | Latest@1 | StaleAbove | StaleRate@10 |
+|---|---:|---:|---:|---:|
+| BM25 / all | 0.225 | 0.605 | 0.302 | 0.236 |
+| Dense / all | 0.196 | 0.432 | 0.401 | 0.233 |
+| Convex + recency / all | 0.266 | 0.907 | 0.012 | 0.222 |
+| BM25 / active | 0.274 | 0.975 | 0.000 | 0.001 |
+| Convex + recency / active | 0.271 | 0.951 | 0.000 | 0.001 |
+
+Recency reduced `StaleAbove` in the all scope from 0.302 for BM25 / 0.401 for dense to 0.012 for convex+recency, but the tuned convex+recency result is sensitive to the heuristic query quality and may overfit the lifecycle split. This supports further investigation of a recency-aware contribution, but not yet a final paper claim. The builder records `SOURCES.json` and Wikipedia attribution metadata.
+
+- [Lifecycle summary](./RAG-Research/results/lifecycle-v0/20261217-155154/lifecycle_summary.md)
+- [Lifecycle manifest](./RAG-Research/results/lifecycle-v0/20261217-155154/manifest.json)
 
 ## Existing result analysis
 
