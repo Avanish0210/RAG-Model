@@ -116,3 +116,10 @@ def test_run_lifecycle_end_to_end_fake_embedder(tmp_path, monkeypatch):
     assert float(got[("active", "bm25", "changed")]["stale_rate@10"]) == 0.0
     assert float(got[("active", "bm25", "changed")]["latest@1"]) >= float(got[("all", "bm25", "changed")]["latest@1"])
     assert "Scope: active" in (out / "lifecycle_summary.md").read_text(encoding="utf-8")
+
+
+def test_ndcg_only_counts_evaluated_queries():
+    # qrels also holds queries from other splits; they must not be scored as zeros
+    qrels = {"q1": {"new": 1}, "other_split": {"x": 1}}
+    m = run_lifecycle.lifecycle_metrics({"q1": [("new", 1.0)]}, qrels, {"q1": ["old"]}, {"q1": "changed", "other_split": "changed"})
+    assert m["changed"]["ndcg@10"] == [1.0]
