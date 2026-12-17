@@ -47,7 +47,8 @@ def lifecycle_metrics(lists: dict, qrels: dict, stale: dict, qtype: dict) -> dic
     """lists: qid -> ranked [(doc, score)]. Returns {qtype: {metric: [per-query values]}} (values kept for CIs/tests)."""
     out: dict = {"changed": {}, "stable": {}}
     run = {q: dict(l) for q, l in lists.items()}
-    nd = metrics.per_query(run, qrels, "ndcg@10")
+    # only the queries being evaluated: per_query scores every qrels entry, absent ones as 0
+    nd = metrics.per_query(run, {q: qrels[q] for q in lists}, "ndcg@10")
     for q, v in nd.items():
         out[qtype[q]].setdefault("ndcg@10", []).append(v)
     for q, lst in lists.items():
@@ -71,7 +72,7 @@ def _mean(x):
 
 def tune_objective(lists, qids, qrels):
     run = {q: dict(lists[q]) for q in qids}
-    return _mean(list(metrics.per_query(run, qrels, "ndcg@10").values()))
+    return _mean(list(metrics.per_query(run, {q: qrels[q] for q in qids}, "ndcg@10").values()))
 
 
 def run(args) -> Path:
