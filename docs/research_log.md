@@ -60,6 +60,23 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E5 — 2026-12-21 — Unattended pipeline (session drops)
+
+The chat session dropped twice (08:57 and 12:59 UTC). The laptop did **not** sleep: there are no Kernel-Power sleep events, and the embedder process kept running. The drops are app/connection-side.
+
+Work that must continue overnight now runs as a detached process, `ragbench.c3_pipeline` (started 18:41 IST, PID 35252). It:
+- waits for the Quora embedder, and resumes it from its checkpoint if it died;
+- keeps Windows awake with SetThreadExecutionState, without changing any power settings;
+- runs the tuning stage. On seed 0 with tuning queries only, Zipf s=1.0, that is a shared table + partitions at τ=5,000, then partitions only at τ=1,000 and τ=20,000. It uses 2 timing reps and 10 probes per tenant.
+- skips finished steps on re-run.
+
+Status is in `RAG-Research/logs/c3_pipeline_tune.status`.
+
+Added the strict_order ef_search sweep (40/100/200). Index builds now use maintenance_work_mem 4 GB and 7 parallel workers, because the ~795k × 768 vectors are 2.4 GB.
+
+**Caveat.** Tuning-run latencies are taken while nothing else runs *only after* embedding ends. The ranking of settings, not their absolute times, is what tuning uses.
+
+
 ### E4 — 2026-12-21 — Scale-L embedding status; leakage-safe query roles for C3
 
 **Embedding.**
