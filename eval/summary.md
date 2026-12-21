@@ -75,7 +75,7 @@ Reading:
 - Without deactivation, stale wordings outrank the latest in 30-40% of changed queries; recency decay fixes most of that. With deactivation (what the app does), BM25 is better still, and recency adds nothing (slightly negative, not significant).
 - **The benchmark is too easy and lexically biased.** Active-scope nDCG@10 is 0.99 and stable nDCG@10 is 0.98: a ceiling, so no method can show a gain. The cloze queries copy the gold sentence: in 50.3% of changed queries the gold covers the query's tokens strictly better than any stale version (median token coverage 1.00 gold vs 0.98 stale). That favours BM25 (tuned convex alpha 0.1 = 90% BM25) and inflates all-scope Latest@1.
 - Spot checks show noisy "changed" labels: parser artefacts (italic words dropped), misaligned passages, and rewordings without a fact change.
-- Conclusion: v0 supports only "naive re-ingestion causes stale crowding; deactivation or recency removes it". It cannot answer whether anything beats BM25 among active documents. Queries are being rebuilt (see the research log).
+- Conclusion: v0 supports only "naive re-ingestion causes stale crowding; deactivation or recency removes it". It cannot answer whether anything beats BM25 among active documents. Queries are being rebuilt (see `docs/research_log.md`).
 
 - [Lifecycle summary (re-run)](./RAG-Research/results/lifecycle-v0/20261221-104411/lifecycle_summary.md) · [clustered stats](./RAG-Research/results/lifecycle-v0/20261221-104411/stats_clustered.md) · [manifest](./RAG-Research/results/lifecycle-v0/20261221-104411/manifest.json)
 - Superseded: [2026-12-17 run](./RAG-Research/results/lifecycle-v0/20261217-155154/lifecycle_summary.md) (nDCG@10 column invalid)
