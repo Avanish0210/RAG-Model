@@ -157,7 +157,7 @@ def build_table(conn, schema: str, ids, mat, doc_t, m: int, efc: int, log=print)
     conn.execute(f"CREATE INDEX docs_tenant_idx ON {schema}.docs (tenant)")
     t0 = time.time()
     conn.execute("SET maintenance_work_mem = '4GB'")
-    conn.execute("SET max_parallel_maintenance_workers = 7")
+    conn.execute("SET max_parallel_maintenance_workers = 0")
     conn.execute(f"CREATE INDEX docs_hnsw_idx ON {schema}.docs USING hnsw (emb vector_cosine_ops) WITH (m = {m}, ef_construction = {efc})")
     build_s = time.time() - t0
     conn.execute(f"ANALYZE {schema}.docs")
@@ -191,7 +191,7 @@ def build_partitions(conn, schema: str, doc_t: dict, tau: int, m: int, efc: int,
     conn.execute(f"INSERT INTO {schema}.docs_p SELECT id, tenant, emb FROM {schema}.docs")
     t0, n_idx, nbytes = time.time(), 0, 0
     conn.execute("SET maintenance_work_mem = '4GB'")
-    conn.execute("SET max_parallel_maintenance_workers = 7")
+    conn.execute("SET max_parallel_maintenance_workers = 0")
     for t in sorted(sizes):
         if sizes[t] >= tau:
             conn.execute(f"CREATE INDEX docs_p_t{int(t)}_hnsw ON {schema}.docs_p_t{int(t)} "

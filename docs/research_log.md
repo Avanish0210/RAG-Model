@@ -21,6 +21,7 @@ Environment for all entries unless stated: Windows 11 laptop (i5-13450HX, 16 thr
 | D6 | 2026-12-21 | **Working assumption (not yet confirmed by Avanish):** lifecycle becomes a supporting finding. C3 is the next main experiment | v0 is at ceiling and lexically leaky (E1). HoH/FRESCO cover the benchmark idea | Awaiting confirmation |
 | D7 | 2026-12-21 | C3 tenants are synthetic: pooled BEIR corpora split into Zipf-sized tenants, with each query's relevant docs kept in its tenant | No real tenant data. Keeps the qrels valid | Adopted (E2) |
 | D8 | 2026-12-21 | C3 runs on pgvector 1.0.0, pinned by image digest. 1.0 turned on HNSW iterative scan by default (`strict_order`) | The default behaviour is what users get. Record it exactly | Adopted |
+| D11 | 2026-12-22 | HNSW builds are serial (no parallel maintenance workers) | Docker's default 64 MB /dev/shm cannot hold the parallel build's shared segment; changing the container was not approved | Final unless the container is recreated |
 | D10 | 2026-12-21 | C3 latency = server Planning + Execution Time (EXPLAIN ANALYZE, TIMING OFF), not client wall time | The Windows/WSL Docker port relay adds a flat ~44 ms to any request over a few KB (E3) | Final |
 | D9 | 2026-12-21 | C3 at two scales: S = 43k pooled BEIR docs (cached) for the pipeline and known-answer checks; L = about 0.8M docs for the reported results | 43k is too small for ANN behaviour to matter. Embedding throughput is 36 docs/s at batch 256, so L needs about 4-6 h of GPU time | Approved by Avanish 2026-12-21 (downloads + GPU time); embedding running |
 
@@ -59,6 +60,16 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E6 — 2026-12-22 — Tuning run failed at the index build; relaunched
+
+- Quora was fully embedded at 23:31 IST (368.6 min). The scale-L pooled corpus has 795,048 docs. Tuning queries: 3,238 own-tenant + 2,000 probes.
+- **Failure at 23:48.** The parallel HNSW build asked for a 4.29 GB shared-memory segment, but the container's `/dev/shm` is Docker's default 64 MB (`DiskFull: could not resize shared memory segment`). Loading the rows had worked (292 s).
+- **Fix (D11).** Index builds now run with `max_parallel_maintenance_workers = 0` (serial, using backend memory, maintenance_work_mem 4 GB). The container is left unchanged.
+  - The alternative, recreating the container with a larger `--shm-size`, would change the user's database container, so it was not done without asking.
+  - Effect: a slower build, and build-time numbers are for a serial build. That must be stated if build times are reported.
+- Relaunched at 00:25 IST (pipeline PID 23488).
+
 
 ### E5 — 2026-12-21 — Unattended pipeline (session drops)
 
