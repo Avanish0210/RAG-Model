@@ -123,3 +123,41 @@ def test_ndcg_only_counts_evaluated_queries():
     qrels = {"q1": {"new": 1}, "other_split": {"x": 1}}
     m = run_lifecycle.lifecycle_metrics({"q1": [("new", 1.0)]}, qrels, {"q1": ["old"]}, {"q1": "changed", "other_split": "changed"})
     assert m["changed"]["ndcg@10"] == [1.0]
+
+
+def test_lifecycle_metrics_known_answers():
+    # Hand-computed: gold at rank 3 -> nDCG@10 = 1/log2(4) = 0.5; one stale above it; 2 of 10 slots are stale
+    lst = [("s1", 3.0), ("x", 2.0), ("gold", 1.0), ("s2", 0.5)] + [(f"f{i}", 0.1) for i in range(6)]
+    qrels = {"q": {"gold": 1}, "q_other_split": {"zzz": 1}}
+    m = run_lifecycle.lifecycle_metrics({"q": lst}, qrels, {"q": ["s1", "s2"]}, {"q": "changed", "q_other_split": "stable"})
+    assert m["changed"]["ndcg@10"] == pytest.approx([0.5])
+    assert m["changed"]["latest@1"] == [0.0]
+    assert m["changed"]["stale_above"] == [1.0]
+    assert m["changed"]["stale_rate@10"] == pytest.approx([0.2])
+    assert "ndcg@10" not in m["stable"]          # the other split's query is not scored at all
+    # gold absent from the list: nDCG 0, and a stale doc present counts as "above"
+    m = run_lifecycle.lifecycle_metrics({"q": [("s1", 1.0)]}, qrels, {"q": ["s1"]}, {"q": "changed"})
+    assert m["changed"]["ndcg@10"] == [0.0] and m["changed"]["stale_above"] == [1.0]
+
+
+def test_lifecycle_ndcg_matches_ranx_with_foreign_qrels():
+    ranx = pytest.importorskip("ranx")
+    import random
+    rng = random.Random(7)
+    docs = [f"d{i}" for i in range(40)]
+    lists, qrels, qtype = {}, {}, {}
+    for i in range(30):
+        q = f"q{i}"
+        ranked = rng.sample(docs, 25)
+        lists[q] = [(d, 100.0 - r) for r, d in enumerate(ranked)]
+        qrels[q] = {rng.choice(docs): 1}
+        qtype[q] = "changed" if i % 2 else "stable"
+    for i in range(50):                                  # queries of other splits must not dilute the mean
+        qrels[f"foreign{i}"] = {"d0": 1}
+        qtype[f"foreign{i}"] = "changed"
+    m = run_lifecycle.lifecycle_metrics(lists, qrels, {}, qtype)
+    ours = m["changed"]["ndcg@10"] + m["stable"]["ndcg@10"]
+    assert len(ours) == 30
+    ref = ranx.evaluate(ranx.Qrels({q: qrels[q] for q in lists}),
+                        ranx.Run({q: dict(l) for q, l in lists.items()}), "ndcg@10")
+    assert sum(ours) / len(ours) == pytest.approx(ref, abs=1e-9)

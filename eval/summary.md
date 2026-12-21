@@ -14,7 +14,7 @@ Initial checks: 2026-12-16; remaining runs completed: 2026-12-17
 | ArguAna plain baseline | Complete |
 | SCIDOCS plain baseline | Complete |
 | Week 4 PostgreSQL baselines | Complete for SciFact, NFCorpus, ArguAna, and SCIDOCS |
-| Full evaluation tests | 37 passed, including PostgreSQL tests |
+| Full evaluation tests | 37 passed on 2026-12-17 incl. PostgreSQL; 2026-12-21: 33 passed, 7 PostgreSQL tests skipped (DB not running) |
 | Lifecycle build and evaluation | Complete |
 
 The worktree was clean before these operations, so there were no pre-existing local changes to commit. The earlier result manifests still record `git_dirty: true` from their original runs.
@@ -45,20 +45,40 @@ The manifests record `git_dirty: true` because the lifecycle title list was stil
 
 The lifecycle build completed with 179 titles, 36,205 documents, 1,032 queries, and 8 snapshots per requested date range where available. Several listed titles had sparse or zero snapshots. Generated queries were inspected: they are not consistently sensible cloze questions. The built-in generator appears to remove values/number-like spans and may leave blank sentence fragments (for example “the ... are ...”, partial election facts, or prose with missing nouns and values). They should therefore be treated as a weak, heuristic cloze/fragment benchmark rather than natural-language questions.
 
-The all-scope run shows stale versions crowding the top 10 and recency decay strongly improving changed-query Latest@1:
+### Re-run after the nDCG scope fix (2026-12-21)
 
-| Method / scope | Changed nDCG@10 | Latest@1 | StaleAbove | StaleRate@10 |
+The 2026-12-17 nDCG@10 values were wrong (they averaged in every query of the other splits as zero, so n was 586/446 instead of 162/109). **Do not cite them.** Latest@1, StaleAbove and StaleRate@10 were unaffected and are identical in the re-run. Tuning was also unaffected (the dilution was a constant). The fix is verified by a hand-computed known-answer test and an independent ranx cross-check with foreign-split qrels (`tests/test_lifecycle.py`).
+
+Test split: 271 queries (162 changed, 109 stable) from **39 articles** (changed) / 28 (stable); hyper-parameters tuned on 636 train queries (split by article). CIs: 95% cluster bootstrap over articles (10k resamples), because queries of one article are not independent.
+
+| Method / scope | Changed nDCG@10 | Latest@1 | StaleAbove | Stable nDCG@10 |
 |---|---:|---:|---:|---:|
-| BM25 / all | 0.225 | 0.605 | 0.302 | 0.236 |
-| Dense / all | 0.196 | 0.432 | 0.401 | 0.233 |
-| Convex + recency / all | 0.266 | 0.907 | 0.012 | 0.222 |
-| BM25 / active | 0.274 | 0.975 | 0.000 | 0.001 |
-| Convex + recency / active | 0.271 | 0.951 | 0.000 | 0.001 |
+| BM25 / all | 0.813 [0.773, 0.854] | 0.605 [0.530, 0.684] | 0.302 [0.239, 0.365] | 0.984 |
+| Dense / all | 0.708 [0.659, 0.758] | 0.432 [0.354, 0.516] | 0.401 [0.331, 0.470] | 0.959 |
+| Convex (alpha 0.1) / all | 0.813 [0.769, 0.857] | 0.568 [0.475, 0.665] | 0.327 [0.248, 0.406] | 0.984 |
+| Convex + recency / all | 0.963 [0.940, 0.982] | 0.907 [0.852, 0.956] | 0.012 [0.000, 0.032] | 0.976 |
+| BM25 / active | 0.990 [0.980, 0.998] | 0.975 [0.951, 0.994] | 0.000 | 0.991 |
+| Dense / active | 0.948 [0.919, 0.974] | 0.889 [0.828, 0.943] | 0.000 | 0.968 |
+| Convex + recency / active | 0.981 [0.963, 0.995] | 0.951 [0.903, 0.987] | 0.000 | 0.977 |
 
-Recency reduced `StaleAbove` in the all scope from 0.302 for BM25 / 0.401 for dense to 0.012 for convex+recency, but the tuned convex+recency result is sensitive to the heuristic query quality and may overfit the lifecycle split. This supports further investigation of a recency-aware contribution, but not yet a final paper claim. The builder records `SOURCES.json` and Wikipedia attribution metadata.
+Paired tests (cluster sign-flip permutation over articles, Holm over 7 comparisons):
 
-- [Lifecycle summary](./RAG-Research/results/lifecycle-v0/20261217-155154/lifecycle_summary.md)
-- [Lifecycle manifest](./RAG-Research/results/lifecycle-v0/20261217-155154/manifest.json)
+| Comparison | Metric | Diff [95% CI] | p (Holm) |
+|---|---|---|---|
+| Convex+recency vs convex, all scope | Latest@1 | +0.340 [+0.247, +0.432] | 0.0007 |
+| BM25 active vs convex+recency all | Latest@1 | +0.068 [+0.025, +0.122] | 0.028 |
+| BM25 active vs dense active | Latest@1 | +0.086 [+0.041, +0.136] | 0.011 |
+| Convex+recency vs convex, active scope | changed nDCG@10 | -0.009 [-0.025, +0.000] | 0.99 |
+| Convex+recency vs convex, all scope | stable nDCG@10 | -0.008 [-0.018, +0.000] | 0.78 |
+
+Reading:
+- Without deactivation, stale wordings outrank the latest in 30-40% of changed queries; recency decay fixes most of that. With deactivation (what the app does), BM25 is better still, and recency adds nothing (slightly negative, not significant).
+- **The benchmark is too easy and lexically biased.** Active-scope nDCG@10 is 0.99 and stable nDCG@10 is 0.98: a ceiling, so no method can show a gain. The cloze queries copy the gold sentence: in 50.3% of changed queries the gold covers the query's tokens strictly better than any stale version (median token coverage 1.00 gold vs 0.98 stale). That favours BM25 (tuned convex alpha 0.1 = 90% BM25) and inflates all-scope Latest@1.
+- Spot checks show noisy "changed" labels: parser artefacts (italic words dropped), misaligned passages, and rewordings without a fact change.
+- Conclusion: v0 supports only "naive re-ingestion causes stale crowding; deactivation or recency removes it". It cannot answer whether anything beats BM25 among active documents. Queries are being rebuilt (see the research log).
+
+- [Lifecycle summary (re-run)](./RAG-Research/results/lifecycle-v0/20261221-104411/lifecycle_summary.md) · [clustered stats](./RAG-Research/results/lifecycle-v0/20261221-104411/stats_clustered.md) · [manifest](./RAG-Research/results/lifecycle-v0/20261221-104411/manifest.json)
+- Superseded: [2026-12-17 run](./RAG-Research/results/lifecycle-v0/20261217-155154/lifecycle_summary.md) (nDCG@10 column invalid)
 
 ## Existing result analysis
 
