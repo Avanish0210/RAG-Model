@@ -78,3 +78,12 @@ def test_pg_strategies_against_numpy():
     finally:
         conn.execute("RESET ALL")
         conn.execute("DROP SCHEMA IF EXISTS c3_test CASCADE")
+
+
+def test_query_roles_never_overlap():
+    assert c3.query_role("fiqa", "dev", "1", True) == "tune"
+    assert c3.query_role("fiqa", "test", "1", True) == "report"
+    roles = [c3.query_role("trec-covid", "test", str(i), False) for i in range(2000)]
+    share = roles.count("tune") / len(roles)
+    assert 0.25 < share < 0.35                                     # fixed 30% held out for tuning
+    assert roles == [c3.query_role("trec-covid", "test", str(i), False) for i in range(2000)]   # deterministic

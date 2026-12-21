@@ -60,6 +60,26 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E4 — 2026-12-21 — Scale-L embedding status; leakage-safe query roles for C3
+
+**Embedding.**
+- Done: FiQA (57,638 docs, 27.9 min) and TREC-COVID (171,332 docs, 155 min).
+- Quora (522,931 docs) is resuming from its checkpoint at batch 64, at about 21 docs/s, ETA ~6 h.
+- Batches of 256 made Ollama's runner fail intermittently (HTTP 400, "tokenize: connection refused"). Each failure cost about 31 s of retries before the batch was split, which dragged Quora to 14 docs/s.
+- Embeddings are identical regardless of batch size: same model, same cache layout, normalised.
+
+**Query roles (fixes a leak in the pre-registered protocol as first coded).**
+- `c3.py --queries tune|report`. Tuning uses dev queries, else train. Datasets with only a test split (ArguAna, SCIDOCS, TREC-COVID) give a fixed, hash-chosen 30% of their test queries to tuning, and those are never reported.
+- At most 1,000 queries per dataset and split (hash subsample, independent of the seed).
+- The tenant layout is computed from the qrels of *all* loaded queries, so tune and report runs share the same layout logic.
+- Test: `test_query_roles_never_overlap`.
+
+**Data caveat found (state in the paper).**
+- Keeping each query with its relevant docs forces large connected components into a single tenant. TREC-COVID's judged docs form **one component of 17,537 docs**, NFCorpus has one of 3,595, and SCIDOCS one of 1,951.
+- So TREC-COVID and NFCorpus own-tenant queries always fall in large tenants. Small-tenant evidence comes from probe queries (recall vs exact) and from the other datasets' own-tenant queries.
+- Report per-dataset query counts per size bucket.
+
+
 ### E3 — 2026-12-21 — C3 runner built; smoke runs at scale S (NOT reportable)
 
 **Setup.** `eval/ragbench/c3.py`; tests in `eval/tests/test_c3.py`:

@@ -69,21 +69,46 @@ def sql_for(form: str, schema: str) -> str:
 
 # ---------------------------------------------------------------- data
 
-def load_pooled(names: list[str], embedder_kind: str, model: str):
+def query_role(name: str, split: str, qid: str, has_tune_split: bool) -> str | None:
+    """'tune' or 'report'. Tuning uses dev (else train) queries; a dataset with only a test split gives a fixed
+    30% of its test queries (by hash) to tuning, and those are never reported."""
+    if split in ("dev", "train"):
+        return "tune"
+    if has_tune_split:
+        return "report"
+    h = int(hashlib.sha1(f"{name}/{qid}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+    return "tune" if h < 0.3 else "report"
+
+
+def load_pooled(names: list[str], embedder_kind: str, model: str, max_queries_per_split: int = 1000):
+    """Returns ids, doc matrix, qids, query matrix, qrels (all splits), role per query ('tune'/'report')."""
     root = config.subdir("datasets")
-    ids, mats, qids, qtexts, qrels = [], [], [], [], {}
+    ids, mats, qids, qtexts, qrels, role = [], [], [], [], {}, {}
     for name in names:
-        ds = datasets.load(name, root, "test")
-        doc_ids = sorted(ds.corpus)
-        texts = [ds.doc_text(d) for d in doc_ids]
-        emb = make_embedder(embedder_kind, "plain", model, config.OLLAMA_URL)
-        cache = config.subdir("cache", "emb", _slug(name), _slug(emb.model), "plain")
-        mats.append(embed_corpus_cached(emb, doc_ids, texts, cache))
-        ids += [f"{name}/{d}" for d in doc_ids]
-        for q in sorted(ds.queries):
-            qids.append(f"{name}/{q}")
-            qtexts.append(ds.queries[q])
-            qrels[f"{name}/{q}"] = {f"{name}/{d}": s for d, s in ds.qrels[q].items()}
+        splits = datasets.available_splits(name, root)
+        tune_split = "dev" if "dev" in splits else "train" if "train" in splits else None
+        ds = None
+        for split in [x for x in (tune_split, "test") if x]:
+            d = datasets.load(name, root, split)
+            if ds is None:
+                ds = d
+                doc_ids = sorted(ds.corpus)
+                texts = [ds.doc_text(x) for x in doc_ids]
+                emb = make_embedder(embedder_kind, "plain", model, config.OLLAMA_URL)
+                cache = config.subdir("cache", "emb", _slug(name), _slug(emb.model), "plain")
+                mats.append(embed_corpus_cached(emb, doc_ids, texts, cache))
+                ids += [f"{name}/{x}" for x in doc_ids]
+            qs = sorted(d.queries)
+            if max_queries_per_split and len(qs) > max_queries_per_split:      # fixed, seed-independent subsample
+                qs = sorted(qs, key=lambda q: hashlib.sha1(f"{name}/{split}/{q}".encode()).hexdigest())[:max_queries_per_split]
+            for q in qs:
+                key = f"{name}/{q}"
+                if key in role:
+                    continue
+                qids.append(key)
+                qtexts.append(d.queries[q])
+                qrels[key] = {f"{name}/{x}": sc for x, sc in d.qrels[q].items()}
+                role[key] = query_role(name, split, q, tune_split is not None)
     emb = make_embedder(embedder_kind, "plain", model, config.OLLAMA_URL)
     key = hashlib.sha1(("\n".join(qids) + emb.model).encode()).hexdigest()[:12]
     qcache = config.subdir("cache", "c3") / f"queries_{key}.npy"
@@ -92,7 +117,7 @@ def load_pooled(names: list[str], embedder_kind: str, model: str):
     else:
         qmat = emb.embed(qtexts, "query")
         np.save(qcache, qmat)
-    return ids, np.vstack(mats).astype(np.float32), qids, qmat.astype(np.float32), qrels
+    return ids, np.vstack(mats).astype(np.float32), qids, qmat.astype(np.float32), qrels, role
 
 
 def exact_topk(mat: np.ndarray, members: np.ndarray, q: np.ndarray, k: int = K):
@@ -191,7 +216,7 @@ def plan_kind(txt: str) -> str:
 def run(args) -> Path:
     import psycopg
     names = [n.strip() for n in args.datasets.split(",") if n.strip()]
-    ids, mat, qids, qmat, qrels = load_pooled(names, args.embedder, args.model)
+    ids, mat, qids, qmat, qrels, role = load_pooled(names, args.embedder, args.model, args.max_queries_per_split)
     doc_t, q_t = tenants.assign_tenants(ids, qrels, args.tenants, args.zipf, seed=args.seed)
     bucket = tenants.size_buckets(doc_t)
     t_rows: dict = defaultdict(list)
@@ -200,9 +225,10 @@ def run(args) -> Path:
     t_rows = {t: np.array(r) for t, r in t_rows.items()}
     qidx = {q: i for i, q in enumerate(qids)}
     rng = np.random.default_rng(args.seed + 1000)
-    jobs = [("own", q, q_t[q]) for q in sorted(q_t)]                                     # nDCG + recall
+    use = sorted(q for q in q_t if role[q] == args.queries)          # tenant layout uses all queries' qrels
+    jobs = [("own", q, q_t[q]) for q in use]                                              # nDCG + recall
     for t in sorted(t_rows):                                                              # recall in every tenant
-        for q in rng.choice(sorted(q_t), size=args.probes, replace=False):
+        for q in rng.choice(use, size=args.probes, replace=False):
             jobs.append(("probe", str(q), t))
     if args.max_jobs:
         jobs = [jobs[i] for i in sorted(rng.choice(len(jobs), args.max_jobs, replace=False))]
@@ -306,6 +332,9 @@ def parse(argv=None):
     ap.add_argument("--tenants", type=int, default=200)
     ap.add_argument("--zipf", type=float, default=1.0)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--queries", choices=["tune", "report"], required=True,
+                    help="tune: dev/train queries (use with the tuning seed); report: held-out test queries")
+    ap.add_argument("--max-queries-per-split", type=int, default=1000)
     ap.add_argument("--probes", type=int, default=20, help="probe queries per tenant (recall in every tenant)")
     ap.add_argument("--max-jobs", type=int, default=0, help="random subsample of queries (smoke runs only)")
     ap.add_argument("--reps", type=int, default=3)
