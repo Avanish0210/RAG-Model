@@ -57,9 +57,9 @@ def select_tau(results_root: Path) -> tuple[int, dict]:
                 if r["strategy"] == "partition_default" and r["kind"] in ("own", "probe")]
         if not rows:
             continue
-        rec = {b: np.mean([float(r["recall@10"]) for r in rows if r["bucket"] == b]) for b in {r["bucket"] for r in rows}}
+        rec = {b: float(np.mean([float(r["recall@10"]) for r in rows if r["bucket"] == b])) for b in {r["bucket"] for r in rows}}
         p95 = float(np.percentile([float(r["latency_ms"]) for r in rows], 95))
-        cand[int(a["tau"])] = {"recall_by_bucket": rec, "p95_ms": p95, "ok": min(rec.values()) >= 0.99, "run": run.parent.name}
+        cand[int(a["tau"])] = {"recall_by_bucket": rec, "p95_ms": p95, "ok": bool(min(rec.values()) >= 0.99), "run": run.parent.name}
     ok = {t: c for t, c in cand.items() if c["ok"]} or cand
     best = min(c["p95_ms"] for c in ok.values())
     tau = max(t for t, c in ok.items() if c["p95_ms"] <= best * 1.05)
@@ -116,7 +116,9 @@ def main():
                 say("ABORT: tuning stage has not completed; not starting final runs")
                 return 1
             tau, cand = select_tau(config.home() / "results" / "c3")
-            say(f"selected tau={tau} from tuning runs: {json.dumps(cand)}")
+            passed = [t for t, c in cand.items() if c["ok"]]
+            say(f"selected tau={tau} ({'rule' if passed else 'FALLBACK: no tau met the 0.99 floor in every bucket'}); "
+                f"candidates: {json.dumps(cand)}")
             steps = [[x.replace("{tau}", str(tau)) for x in st] for st in steps]
         for i, extra in enumerate(steps):
             done = logs / f"c3_{a.stage}_{i}.done"
@@ -138,4 +140,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:                       # detached process: make crashes visible in the status file
+        import traceback
+        with open(config.subdir("logs") / "c3_pipeline_crash.log", "a", encoding="utf-8") as f:
+            f.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S}\n{traceback.format_exc()}\n")
+        raise

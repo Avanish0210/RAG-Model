@@ -62,6 +62,27 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E9 — 2026-12-22 05:20 IST — Tuning complete; τ chosen by the pre-declared fallback; final runs started
+
+- The tuning stage completed at 05:08.
+- The queued final pipeline crashed silently at that point: `json.dumps` cannot serialise numpy bools. It was fixed (cast to Python types), and crashes of detached runs are now written to `logs/c3_pipeline_crash.log`. Relaunched at 05:18 (PID 20088) through WMI, so it is not a child of the chat session.
+
+`partition_default`, seed 0, tuning queries:
+
+| τ | recall <0.1% | 0.1-1% | 1-10% | ≥10% | p95 ms | HNSW partitions |
+|---|---:|---:|---:|---:|---:|---:|
+| 1,000 | 1.000 | 0.996 | 0.977 | 0.968 | 4.5 | 133 |
+| 5,000 | 1.000 | 0.999 | 0.976 | 0.970 | 9.4 | 27 |
+| 20,000 | 1.000 | 1.000 | 0.980 | 0.968 | 28.5 | — |
+
+**Outcome.**
+- No τ met the 0.99 floor in every bucket, so the pre-declared fallback applied: lowest p95 over all candidates, which gives **τ = 1,000**.
+- The floor was unreachable *by design error*. The large tenants are served by a per-partition HNSW at ef_search 40 for every τ, so their ~0.97 recall does not depend on τ at all. The floor should have applied only to the buckets τ affects.
+- Applying that corrected reading would still pick τ = 1,000 (0.996 / 1.000 in the small buckets, lowest p95). So the choice is unchanged, but the paper must state the rule as written and the fallback.
+
+The final runs (seeds 1, 2 × Zipf 1.0, 1.2) use τ = 1,000. ETA about 15-16 h.
+
+
 ### E8 — 2026-12-22 04:15 IST — First tuning results (seed 0, tune queries; NOT for reporting) and one exploratory condition
 
 Run `results/c3/20261222-035732`. 795,048 docs, 200 tenants, Zipf 1.0. 3,238 own-tenant + 2,000 probe queries.
