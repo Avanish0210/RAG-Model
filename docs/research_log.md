@@ -21,7 +21,8 @@ Environment for all entries unless stated: Windows 11 laptop (i5-13450HX, 16 thr
 | D6 | 2026-12-21 | **Working assumption (not yet confirmed by Avanish):** lifecycle becomes a supporting finding. C3 is the next main experiment | v0 is at ceiling and lexically leaky (E1). HoH/FRESCO cover the benchmark idea | Awaiting confirmation |
 | D7 | 2026-12-21 | C3 tenants are synthetic: pooled BEIR corpora split into Zipf-sized tenants, with each query's relevant docs kept in its tenant | No real tenant data. Keeps the qrels valid | Adopted (E2) |
 | D8 | 2026-12-21 | C3 runs on pgvector 1.0.0, pinned by image digest. 1.0 turned on HNSW iterative scan by default (`strict_order`) | The default behaviour is what users get. Record it exactly | Adopted |
-| D9 | 2026-12-21 | C3 at two scales: S = 43k pooled BEIR docs (cached) for the pipeline and known-answer checks; L = about 0.8M docs for the reported results | 43k is too small for ANN behaviour to matter. Embedding throughput is 36 docs/s at batch 256, so L needs about 4-6 h of GPU time | L needs approval for dataset downloads and GPU time |
+| D10 | 2026-12-21 | C3 latency = server Planning + Execution Time (EXPLAIN ANALYZE, TIMING OFF), not client wall time | The Windows/WSL Docker port relay adds a flat ~44 ms to any request over a few KB (E3) | Final |
+| D9 | 2026-12-21 | C3 at two scales: S = 43k pooled BEIR docs (cached) for the pipeline and known-answer checks; L = about 0.8M docs for the reported results | 43k is too small for ANN behaviour to matter. Embedding throughput is 36 docs/s at batch 256, so L needs about 4-6 h of GPU time | Approved by Avanish 2026-12-21 (downloads + GPU time); embedding running |
 
 ## Claims to evidence
 
@@ -58,6 +59,48 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E3 — 2026-12-21 — C3 runner built; smoke runs at scale S (NOT reportable)
+
+**Setup.** `eval/ragbench/c3.py`; tests in `eval/tests/test_c3.py`:
+- numpy exact top-k vs brute force;
+- recall known answers, including ties;
+- a Postgres test that the exact SQL has recall 1.0 and every forced plan is the intended one (`hnsw` / `btree` / `seq`), that no row from another tenant is ever returned, and that partition pruning works.
+
+All C3 tests pass. Smoke runs: 43,147 docs, 200 tenants, Zipf s=1.0, seed 0 (the *tuning* seed), 400 sampled queries (160 own-tenant + 240 probes), 3 timing repetitions, HNSW m=16 and ef_construction=64. Runs: `results/c3/20261221-130430` (client timing; invalid) and `results/c3/20261221-132209` (server timing).
+
+**Bug found and fixed (D10).** The first smoke run showed a flat ~44 ms per query for *every* strategy.
+- Diagnosis: on this Windows → WSL → Docker port relay, any request whose payload exceeds a few KB costs ~44 ms. `select 1` takes 0.27 ms, while a 9 KB vector literal alone takes 44 ms.
+- This is a transport artefact, not Postgres.
+- Latency is now Planning + Execution Time from `EXPLAIN (ANALYZE, TIMING OFF)`, and the plan used is recorded per query.
+- Limitation to state: client/network time is excluded.
+
+**Smoke picture** (indicative only: tuning seed, 43k docs, small n, and only 1 tenant in the ≥10% bucket):
+
+| Strategy | recall@10, tenants <0.1% | recall@10, 0.1-1% | under-filled (<1%) | p50 ms (<0.1%) | own-tenant nDCG@10 |
+|---|---:|---:|---:|---:|---:|
+| exact (B-tree + sort) | 1.000 | 1.000 | 0 | 0.45 | 0.7721 |
+| shared HNSW, iterative off, ef 40 (pre-1.0 behaviour) | 0.016 | 0.042 | 100% | 0.76 | 0.7068 |
+| shared HNSW, iterative off, ef 200 | 0.036 | 0.097 | ~99% | 2.42 | 0.7631 |
+| shared HNSW, strict_order (1.0 default), ef 40 | 0.917 | 0.955 | 0 | 37.3 | 0.7725 |
+| shared HNSW, relaxed_order | 0.928 | 0.975 | 0 | 37.7 | 0.7732 |
+| planner, no forcing | 1.000 | 1.000 | 0 | 0.37 | 0.7721 |
+| LIST partition per tenant, HNSW if ≥1,000 docs | 1.000 | 1.000 | 0 | 0.26 | 0.7723 |
+
+**Reading (hypotheses only; nothing here is a result).**
+- H1 is strongly supported at S. Without iterative scan, small tenants get almost nothing back, and own-tenant nDCG drops by 0.065.
+- H2 is supported at S. The 1.0 default restores ~0.92-0.96 recall with no under-fill, but costs ~60-80x the latency of an exact scan for small tenants.
+- H3: own-tenant nDCG barely moves under strict_order (+0.0004), but this rests on 160 queries.
+- H4 is *not* supported at S. The planner always chose the B-tree + exact sort, which was the right choice at 43k docs. Scale L is needed: the planner's choice changes with table size.
+- `partition_forced` shows ~18 ms on small partitions that have no index. That is `enable_seqscan=off` inflating planning across 200 partitions: a diagnostic artefact, not a strategy to report.
+- Dead ends to remember: the ≥10% bucket has one tenant, so its CI is degenerate. The final design must report tenant counts per bucket and use s=1.2 as well.
+
+**What could still be wrong.**
+- Docker shares CPU with Ollama embedding (running in parallel during these smoke runs). Latency for the real runs must be measured with nothing else running.
+- shared_buffers is 128 MB while the HNSW index is 176 MB, so the index does not fit in shared buffers. At scale L the index will be several GB, so this setting matters and must be stated (planned: also run with shared_buffers set to fit, as a sensitivity check).
+
+**Next.** Embedding scale L (FiQA, TREC-COVID, Quora; approved 2026-12-21, running, ~22 docs/s, ETA a few hours). Then: tune τ, ef_search and max_scan_tuples on seed 0 at scale L; final runs on seeds 1-2 with s ∈ {1.0, 1.2}, nothing else running on the laptop.
+
 
 ### E2 — 2026-12-21 — C3 tenant-filter study: novelty check and pre-registration (nothing run yet)
 

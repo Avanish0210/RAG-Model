@@ -1,0 +1,326 @@
+"""C3: tenant-filtered vector search on pgvector (pre-registered in docs/research_log.md, entry E2).
+
+    python -m ragbench.c3 --datasets scifact,nfcorpus,arguana,scidocs --tenants 200 --zipf 1.0 --seed 1
+
+Pooled corpus (ids "<dataset>/<id>") -> Zipf tenants (ragbench.tenants) -> table <schema>.docs in Postgres.
+Ground truth = exact top-10 inside the tenant, computed in numpy (independent of Postgres). Every strategy returns the
+top-10 inside the querying tenant; we record recall@10 vs ground truth, rows returned, nDCG@10 (own-tenant queries
+only, original qrels), the plan Postgres used, and SERVER-side latency (planning + execution time from
+EXPLAIN (ANALYZE, TIMING OFF)). Client-side wall time is not used: on this Windows/WSL Docker setup any request over
+~4 KB (a 768-d vector literal is ~9 KB) costs a flat ~44 ms in the port relay, which would swamp the differences.
+
+Only the schema given by --schema (default `c3`) is created/dropped. Server-side prepared statements are disabled so
+every query gets a custom plan (generic plans would change what the planner picks).
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime
+import hashlib
+import json
+import re
+import time
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+
+from . import config, datasets, manifest, metrics, tenants
+from .embed import _slug, embed_corpus_cached
+from .run_baselines import make_embedder
+
+K = 10
+
+# name -> (session settings, query form). Query forms:
+#   exact   : "+ 0" on the distance stops the HNSW index from serving ORDER BY -> B-tree on tenant + sort
+#   index   : "tenant + 0" stops the B-tree; seq scans off -> HNSW index scan with the tenant filter applied on top
+#   planner : plain query, Postgres decides
+STRATEGIES = {
+    "exact": ({}, "exact"),
+    "hnsw_off_ef40": ({"hnsw.iterative_scan": "off", "hnsw.ef_search": "40"}, "index"),
+    "hnsw_off_ef200": ({"hnsw.iterative_scan": "off", "hnsw.ef_search": "200"}, "index"),
+    "hnsw_strict_ef40": ({"hnsw.iterative_scan": "strict_order", "hnsw.ef_search": "40"}, "index"),
+    "hnsw_relaxed_ef40": ({"hnsw.iterative_scan": "relaxed_order", "hnsw.ef_search": "40"}, "index"),
+    "hnsw_strict_ef40_mst100k": ({"hnsw.iterative_scan": "strict_order", "hnsw.ef_search": "40",
+                                  "hnsw.max_scan_tuples": "100000"}, "index"),
+    "planner_default": ({}, "planner"),
+    "planner_iter_off": ({"hnsw.iterative_scan": "off"}, "planner"),
+    # LIST partition per tenant (pgvector README's advice for many tenants); HNSW only on partitions >= tau docs
+    "partition_default": ({}, "partition"),
+    "partition_forced": ({"enable_seqscan": "off", "enable_bitmapscan": "off"}, "partition"),
+}
+FORCE_INDEX = {"enable_seqscan": "off", "enable_bitmapscan": "off"}
+
+
+def vec_literal(v: np.ndarray) -> str:
+    return "[" + ",".join(f"{x:.7g}" for x in v) + "]"
+
+
+def sql_for(form: str, schema: str) -> str:
+    if form == "partition":
+        return f"SELECT id, emb <=> %(q)s::vector FROM {schema}.docs_p WHERE tenant = %(t)s ORDER BY emb <=> %(q)s::vector LIMIT {K}"
+    if form == "exact":
+        return f"SELECT id, emb <=> %(q)s::vector FROM {schema}.docs WHERE tenant = %(t)s ORDER BY (emb <=> %(q)s::vector) + 0 LIMIT {K}"
+    if form == "index":
+        return f"SELECT id, emb <=> %(q)s::vector FROM {schema}.docs WHERE tenant + 0 = %(t)s ORDER BY emb <=> %(q)s::vector LIMIT {K}"
+    return f"SELECT id, emb <=> %(q)s::vector FROM {schema}.docs WHERE tenant = %(t)s ORDER BY emb <=> %(q)s::vector LIMIT {K}"
+
+
+# ---------------------------------------------------------------- data
+
+def load_pooled(names: list[str], embedder_kind: str, model: str):
+    root = config.subdir("datasets")
+    ids, mats, qids, qtexts, qrels = [], [], [], [], {}
+    for name in names:
+        ds = datasets.load(name, root, "test")
+        doc_ids = sorted(ds.corpus)
+        texts = [ds.doc_text(d) for d in doc_ids]
+        emb = make_embedder(embedder_kind, "plain", model, config.OLLAMA_URL)
+        cache = config.subdir("cache", "emb", _slug(name), _slug(emb.model), "plain")
+        mats.append(embed_corpus_cached(emb, doc_ids, texts, cache))
+        ids += [f"{name}/{d}" for d in doc_ids]
+        for q in sorted(ds.queries):
+            qids.append(f"{name}/{q}")
+            qtexts.append(ds.queries[q])
+            qrels[f"{name}/{q}"] = {f"{name}/{d}": s for d, s in ds.qrels[q].items()}
+    emb = make_embedder(embedder_kind, "plain", model, config.OLLAMA_URL)
+    key = hashlib.sha1(("\n".join(qids) + emb.model).encode()).hexdigest()[:12]
+    qcache = config.subdir("cache", "c3") / f"queries_{key}.npy"
+    if qcache.exists():
+        qmat = np.load(qcache)
+    else:
+        qmat = emb.embed(qtexts, "query")
+        np.save(qcache, qmat)
+    return ids, np.vstack(mats).astype(np.float32), qids, qmat.astype(np.float32), qrels
+
+
+def exact_topk(mat: np.ndarray, members: np.ndarray, q: np.ndarray, k: int = K):
+    """Cosine distance (vectors are unit-normalised) top-k inside `members` (row indices). Returns (rows, dists)."""
+    d = 1.0 - mat[members] @ q
+    kk = min(k, len(members))
+    part = np.argpartition(d, kk - 1)[:kk]
+    order = part[np.lexsort((members[part], d[part]))]
+    return members[order], d[order]
+
+
+def recall_vs_exact(got_dists: list[float], exact_dists: np.ndarray, tol: float = 1e-4) -> float:
+    """Share of the exact top-k matched, by distance (robust to ties): results at or below the k-th exact distance."""
+    if len(exact_dists) == 0:
+        return 1.0
+    kth = exact_dists[-1] + tol
+    return min(sum(1 for d in got_dists if d <= kth), len(exact_dists)) / len(exact_dists)
+
+
+# ---------------------------------------------------------------- postgres
+
+def build_table(conn, schema: str, ids, mat, doc_t, m: int, efc: int, log=print) -> dict:
+    if not re.fullmatch(r"[a-z_][a-z0-9_]*", schema) or schema in ("public", "bench"):
+        raise ValueError("schema must be a simple lower-case identifier and not public/bench")
+    dim = mat.shape[1]
+    conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+    conn.execute(f"CREATE SCHEMA {schema}")
+    conn.execute(f"CREATE TABLE {schema}.docs (id text PRIMARY KEY, tenant int NOT NULL, emb vector({dim}) NOT NULL)")
+    t0 = time.time()
+    with conn.cursor() as cur, cur.copy(f"COPY {schema}.docs (id, tenant, emb) FROM STDIN") as cp:
+        for i, d in enumerate(ids):
+            cp.write_row((d, doc_t[d], vec_literal(mat[i])))
+    log(f"  loaded {len(ids)} rows in {time.time() - t0:.0f}s")
+    conn.execute(f"CREATE INDEX docs_tenant_idx ON {schema}.docs (tenant)")
+    t0 = time.time()
+    conn.execute("SET maintenance_work_mem = '1GB'")
+    conn.execute(f"CREATE INDEX docs_hnsw_idx ON {schema}.docs USING hnsw (emb vector_cosine_ops) WITH (m = {m}, ef_construction = {efc})")
+    build_s = time.time() - t0
+    conn.execute(f"ANALYZE {schema}.docs")
+    size = conn.execute(f"SELECT pg_relation_size('{schema}.docs_hnsw_idx')").fetchone()[0]
+    log(f"  HNSW built in {build_s:.0f}s ({size / 1e6:.0f} MB)")
+    return {"hnsw_build_s": build_s, "hnsw_bytes": size, "hnsw_m": m, "hnsw_ef_construction": efc}
+
+
+def apply_settings(conn, settings: dict):
+    conn.execute("RESET ALL")
+    for k, v in settings.items():
+        conn.execute(f"SET {k} = '{v}'")
+
+
+def server_time(conn, sql: str, params: dict) -> tuple[float, str]:
+    """(planning + execution ms, plan kind) from EXPLAIN ANALYZE without per-node timing."""
+    j = conn.execute("EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) " + sql, params).fetchone()[0][0]
+    return j["Planning Time"] + j["Execution Time"], plan_kind(json.dumps(j["Plan"]))
+
+
+def build_partitions(conn, schema: str, doc_t: dict, tau: int, m: int, efc: int, log=print) -> dict:
+    """docs_p: LIST-partitioned copy of docs, one partition per tenant; HNSW on partitions with >= tau rows."""
+    sizes: dict = defaultdict(int)
+    for t in doc_t.values():
+        sizes[t] += 1
+    dim = conn.execute(f"SELECT vector_dims(emb) FROM {schema}.docs LIMIT 1").fetchone()[0]
+    conn.execute(f"DROP TABLE IF EXISTS {schema}.docs_p CASCADE")
+    conn.execute(f"CREATE TABLE {schema}.docs_p (id text, tenant int NOT NULL, emb vector({dim}) NOT NULL) PARTITION BY LIST (tenant)")
+    for t in sorted(sizes):
+        conn.execute(f"CREATE TABLE {schema}.docs_p_t{int(t)} PARTITION OF {schema}.docs_p FOR VALUES IN ({int(t)})")
+    conn.execute(f"INSERT INTO {schema}.docs_p SELECT id, tenant, emb FROM {schema}.docs")
+    t0, n_idx, nbytes = time.time(), 0, 0
+    conn.execute("SET maintenance_work_mem = '1GB'")
+    for t in sorted(sizes):
+        if sizes[t] >= tau:
+            conn.execute(f"CREATE INDEX docs_p_t{int(t)}_hnsw ON {schema}.docs_p_t{int(t)} "
+                         f"USING hnsw (emb vector_cosine_ops) WITH (m = {m}, ef_construction = {efc})")
+            nbytes += conn.execute(f"SELECT pg_relation_size('{schema}.docs_p_t{int(t)}_hnsw')").fetchone()[0]
+            n_idx += 1
+    conn.execute(f"ANALYZE {schema}.docs_p")
+    build_s = time.time() - t0
+    log(f"  partitions: {len(sizes)}, HNSW on {n_idx} (tau={tau}) in {build_s:.0f}s ({nbytes / 1e6:.0f} MB)")
+    return {"partition_tau": tau, "partition_hnsw_count": n_idx, "partition_hnsw_build_s": build_s,
+            "partition_hnsw_bytes": nbytes}
+
+
+def plan_kind(txt: str) -> str:
+    if "_hnsw" in txt:
+        return "hnsw"
+    if "docs_tenant_idx" in txt:
+        return "btree"
+    if "Seq Scan" in txt:
+        return "seq"
+    return "other"
+
+
+# ---------------------------------------------------------------- main
+
+def run(args) -> Path:
+    import psycopg
+    names = [n.strip() for n in args.datasets.split(",") if n.strip()]
+    ids, mat, qids, qmat, qrels = load_pooled(names, args.embedder, args.model)
+    doc_t, q_t = tenants.assign_tenants(ids, qrels, args.tenants, args.zipf, seed=args.seed)
+    bucket = tenants.size_buckets(doc_t)
+    t_rows: dict = defaultdict(list)
+    for i, d in enumerate(ids):
+        t_rows[doc_t[d]].append(i)
+    t_rows = {t: np.array(r) for t, r in t_rows.items()}
+    qidx = {q: i for i, q in enumerate(qids)}
+    rng = np.random.default_rng(args.seed + 1000)
+    jobs = [("own", q, q_t[q]) for q in sorted(q_t)]                                     # nDCG + recall
+    for t in sorted(t_rows):                                                              # recall in every tenant
+        for q in rng.choice(sorted(q_t), size=args.probes, replace=False):
+            jobs.append(("probe", str(q), t))
+    if args.max_jobs:
+        jobs = [jobs[i] for i in sorted(rng.choice(len(jobs), args.max_jobs, replace=False))]
+    print(f"{len(ids)} docs, {len(t_rows)} tenants, {sum(j[0] == 'own' for j in jobs)} own-tenant + "
+          f"{sum(j[0] == 'probe' for j in jobs)} probe queries")
+    truth = {}
+    for kind, q, t in jobs:
+        truth[(q, t)] = exact_topk(mat, t_rows[t], qmat[qidx[q]])
+
+    conn = psycopg.connect(args.pg_dsn, autocommit=True, prepare_threshold=None)
+    pg_ver = conn.execute("SELECT version()").fetchone()[0]
+    vec_ver = conn.execute("SELECT extversion FROM pg_extension WHERE extname='vector'").fetchone()
+    build = build_table(conn, args.schema, ids, mat, doc_t, args.m, args.efc) if not args.reuse_table else {}
+    if args.tau:
+        build.update(build_partitions(conn, args.schema, doc_t, args.tau, args.m, args.efc))
+    strategies = [s.strip() for s in args.strategies.split(",")] if args.strategies else \
+        [s for s in STRATEGIES if args.tau or STRATEGIES[s][1] != "partition"]
+    rows = []
+    for name in strategies:
+        settings, form = STRATEGIES[name]
+        apply_settings(conn, {**settings, **(FORCE_INDEX if form == "index" else {})})
+        sql = sql_for(form, args.schema)
+        qv = {q: vec_literal(qmat[qidx[q]]) for q in {j[1] for j in jobs}}
+        for _ in range(args.warmup):                                                     # warm the caches
+            for kind, q, t in jobs[: min(200, len(jobs))]:
+                conn.execute(sql, {"q": qv[q], "t": int(t)}).fetchall()
+        t0 = time.time()
+        for kind, q, t in jobs:
+            p = {"q": qv[q], "t": int(t)}
+            res = conn.execute(sql, p).fetchall()
+            timed = [server_time(conn, sql, p) for _ in range(args.reps)]
+            lat = [x[0] for x in timed]
+            ex_rows, ex_d = truth[(q, t)]
+            r = {"strategy": name, "kind": kind, "qid": q, "tenant": int(t), "tenant_size": len(t_rows[int(t)]),
+                 "bucket": bucket[int(t)], "returned": len(res),
+                 "recall@10": recall_vs_exact([float(x[1]) for x in res], ex_d), "latency_ms": float(np.median(lat)), "plan": timed[-1][1]}
+            if kind == "own":
+                r["ndcg@10"] = metrics.ndcg_at_k({d: -float(s) for d, s in res}, qrels[q], K)
+                r["ndcg@10_exact_np"] = metrics.ndcg_at_k({ids[i]: -float(s) for i, s in zip(ex_rows, ex_d)}, qrels[q], K)
+            rows.append(r)
+        plans = defaultdict(int)
+        for r in rows:
+            if r["strategy"] == name:
+                plans[f"{r['bucket']}:{r['plan']}"] += 1
+        print(f"  {name}: {time.time() - t0:.0f}s; plans {dict(sorted(plans.items()))}", flush=True)
+    conn.execute("RESET ALL")
+
+    out = config.subdir("results", "c3", datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    fields = ["strategy", "kind", "qid", "tenant", "tenant_size", "bucket", "returned", "recall@10", "ndcg@10",
+              "ndcg@10_exact_np", "latency_ms", "plan"]
+    with open(out / "per_query.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=fields, restval="")
+        w.writeheader()
+        w.writerows(rows)
+    meta = manifest.collect(vars(args), config.OLLAMA_URL if args.embedder == "ollama" else None, args.model)
+    meta.update({"postgres": pg_ver, "pgvector": vec_ver[0] if vec_ver else None, "n_docs": len(ids),
+                 "n_tenants": len(t_rows), "tenant_sizes": sorted((len(r) for r in t_rows.values()), reverse=True),
+                 "build": build, "strategies": {s: STRATEGIES[s] for s in strategies}})
+    (out / "manifest.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    md = summarize(rows)
+    (out / "summary.md").write_text(md, encoding="utf-8")
+    print(md)
+    print(f"\nSaved to {out}")
+    return out
+
+
+BUCKETS = ["<0.1%", "0.1-1%", "1-10%", ">=10%"]
+
+
+def summarize(rows: list[dict]) -> str:
+    from .lifecycle.stats_lifecycle import cluster_ci
+    data = [r for r in rows if r.get("kind") in ("own", "probe")]
+    lines = ["| strategy | bucket | tenants | n | recall@10 [95% CI, tenant bootstrap] | under-filled | p50 ms | p95 ms | plans |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for s in dict.fromkeys(r["strategy"] for r in data):
+        for b in BUCKETS:
+            sel = [r for r in data if r["strategy"] == s and r["bucket"] == b]
+            if not sel:
+                continue
+            m, lo, hi = cluster_ci(np.array([r["recall@10"] for r in sel]), np.array([r["tenant"] for r in sel]), n=2000)
+            under = np.mean([r["returned"] < min(K, r["tenant_size"]) for r in sel])
+            lat = np.array([r["latency_ms"] for r in sel])
+            pl = defaultdict(int)
+            for r in sel:
+                pl[r["plan"]] += 1
+            lines.append(f"| {s} | {b} | {len({r['tenant'] for r in sel})} | {len(sel)} | {m:.3f} [{lo:.3f}, {hi:.3f}] | "
+                         f"{under:.3f} | {np.percentile(lat, 50):.2f} | {np.percentile(lat, 95):.2f} | "
+                         f"{', '.join(f'{k} {v}' for k, v in sorted(pl.items()))} |")
+    lines += ["", "| strategy | own-tenant queries | nDCG@10 | nDCG@10 exact (numpy) |", "|---|---|---|---|"]
+    for s in dict.fromkeys(r["strategy"] for r in data):
+        sel = [r for r in data if r["strategy"] == s and r["kind"] == "own"]
+        if sel:
+            lines.append(f"| {s} | {len(sel)} | {np.mean([r['ndcg@10'] for r in sel]):.4f} | "
+                         f"{np.mean([r['ndcg@10_exact_np'] for r in sel]):.4f} |")
+    return "\n".join(lines)
+
+
+def parse(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--datasets", default="scifact,nfcorpus,arguana,scidocs")
+    ap.add_argument("--tenants", type=int, default=200)
+    ap.add_argument("--zipf", type=float, default=1.0)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--probes", type=int, default=20, help="probe queries per tenant (recall in every tenant)")
+    ap.add_argument("--max-jobs", type=int, default=0, help="random subsample of queries (smoke runs only)")
+    ap.add_argument("--reps", type=int, default=3)
+    ap.add_argument("--warmup", type=int, default=1)
+    ap.add_argument("--strategies", default="")
+    ap.add_argument("--m", type=int, default=16)
+    ap.add_argument("--efc", type=int, default=64)
+    ap.add_argument("--schema", default="c3")
+    ap.add_argument("--reuse-table", action="store_true")
+    ap.add_argument("--tau", type=int, default=0, help="build the partitioned table; HNSW on tenants with >= tau docs")
+    ap.add_argument("--pg-dsn", default=config.PG_DSN)
+    ap.add_argument("--embedder", choices=["ollama", "fake"], default="ollama")
+    ap.add_argument("--model", default=config.EMBED_MODEL)
+    return ap.parse_args(argv)
+
+
+if __name__ == "__main__":
+    run(parse())
