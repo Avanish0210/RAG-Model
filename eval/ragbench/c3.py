@@ -41,6 +41,8 @@ STRATEGIES = {
     "hnsw_off_ef40": ({"hnsw.iterative_scan": "off", "hnsw.ef_search": "40"}, "index"),
     "hnsw_off_ef200": ({"hnsw.iterative_scan": "off", "hnsw.ef_search": "200"}, "index"),
     "hnsw_strict_ef40": ({"hnsw.iterative_scan": "strict_order", "hnsw.ef_search": "40"}, "index"),
+    "hnsw_strict_ef100": ({"hnsw.iterative_scan": "strict_order", "hnsw.ef_search": "100"}, "index"),
+    "hnsw_strict_ef200": ({"hnsw.iterative_scan": "strict_order", "hnsw.ef_search": "200"}, "index"),
     "hnsw_relaxed_ef40": ({"hnsw.iterative_scan": "relaxed_order", "hnsw.ef_search": "40"}, "index"),
     "hnsw_strict_ef40_mst100k": ({"hnsw.iterative_scan": "strict_order", "hnsw.ef_search": "40",
                                   "hnsw.max_scan_tuples": "100000"}, "index"),
@@ -154,7 +156,8 @@ def build_table(conn, schema: str, ids, mat, doc_t, m: int, efc: int, log=print)
     log(f"  loaded {len(ids)} rows in {time.time() - t0:.0f}s")
     conn.execute(f"CREATE INDEX docs_tenant_idx ON {schema}.docs (tenant)")
     t0 = time.time()
-    conn.execute("SET maintenance_work_mem = '1GB'")
+    conn.execute("SET maintenance_work_mem = '4GB'")
+    conn.execute("SET max_parallel_maintenance_workers = 7")
     conn.execute(f"CREATE INDEX docs_hnsw_idx ON {schema}.docs USING hnsw (emb vector_cosine_ops) WITH (m = {m}, ef_construction = {efc})")
     build_s = time.time() - t0
     conn.execute(f"ANALYZE {schema}.docs")
@@ -187,7 +190,8 @@ def build_partitions(conn, schema: str, doc_t: dict, tau: int, m: int, efc: int,
         conn.execute(f"CREATE TABLE {schema}.docs_p_t{int(t)} PARTITION OF {schema}.docs_p FOR VALUES IN ({int(t)})")
     conn.execute(f"INSERT INTO {schema}.docs_p SELECT id, tenant, emb FROM {schema}.docs")
     t0, n_idx, nbytes = time.time(), 0, 0
-    conn.execute("SET maintenance_work_mem = '1GB'")
+    conn.execute("SET maintenance_work_mem = '4GB'")
+    conn.execute("SET max_parallel_maintenance_workers = 7")
     for t in sorted(sizes):
         if sizes[t] >= tau:
             conn.execute(f"CREATE INDEX docs_p_t{int(t)}_hnsw ON {schema}.docs_p_t{int(t)} "
