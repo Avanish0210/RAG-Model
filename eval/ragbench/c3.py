@@ -46,6 +46,10 @@ STRATEGIES = {
     "hnsw_relaxed_ef40": ({"hnsw.iterative_scan": "relaxed_order", "hnsw.ef_search": "40"}, "index"),
     "hnsw_strict_ef40_mst100k": ({"hnsw.iterative_scan": "strict_order", "hnsw.ef_search": "40",
                                   "hnsw.max_scan_tuples": "100000"}, "index"),
+    # EXPLORATORY (added 2026-12-22 after tuning, not pre-registered): is iterative scan capped by memory
+    # (work_mem 4 MB x scan_mem_multiplier) rather than by max_scan_tuples? Reported separately.
+    "x_hnsw_strict_ef40_mst100k_mem8": ({"hnsw.iterative_scan": "strict_order", "hnsw.ef_search": "40",
+                                         "hnsw.max_scan_tuples": "100000", "hnsw.scan_mem_multiplier": "8"}, "index"),
     "planner_default": ({}, "planner"),
     "planner_iter_off": ({"hnsw.iterative_scan": "off"}, "planner"),
     # LIST partition per tenant (pgvector README's advice for many tenants); HNSW only on partitions >= tau docs

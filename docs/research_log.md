@@ -62,6 +62,23 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E8 — 2026-12-22 04:15 IST — First tuning results (seed 0, tune queries; NOT for reporting) and one exploratory condition
+
+Run `results/c3/20261222-035732`. 795,048 docs, 200 tenants, Zipf 1.0. 3,238 own-tenant + 2,000 probe queries.
+
+**Sanity checks passed.**
+- exact SQL nDCG@10 = numpy exact (0.7838 = 0.7838), and exact recall is 1.000 in every bucket.
+- Where the planner picked HNSW for 1-10% tenants, its recall equals `hnsw_strict_ef40` exactly (0.885), which is consistent with it using that plan at default settings.
+
+**Observation that motivates an exploratory condition.**
+- Under strict_order, recall for tenants under 0.1% is only about 0.71, with 2% under-filled.
+- Raising max_scan_tuples from 20k to 100k barely helps (0.711 → 0.720).
+- The pgvector README says iterative scans are also capped by `work_mem × hnsw.scan_mem_multiplier` (here 4 MB × 1). Hypothesis: the memory cap, not the tuple cap, binds.
+- Added `x_hnsw_strict_ef40_mst100k_mem8` (multiplier 8) to the final runs, before they started. It is labelled exploratory, is not part of the Holm family, and will be reported separately as a diagnosis.
+
+**Not interpreted further until the held-out runs.** Indicative only: the planner (H4) picks HNSW for some 0.1-1% tenants, giving recall 0.979 and p95 50 ms, where exact gives 1.000 and 35 ms.
+
+
 ### E7 — 2026-12-22 02:40 IST — Final-run protocol, fixed before any tuning result was read
 
 **Written while tuning was still running.** I had seen only per-strategy wall times in the log, not recall or latency values.
