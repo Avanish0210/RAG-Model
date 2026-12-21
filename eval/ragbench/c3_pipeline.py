@@ -31,7 +31,39 @@ STAGES = {
         ["--queries", "tune", "--seed", "0", "--zipf", "1.0", "--tau", "20000", "--reps", "2", "--probes", "10",
          "--reuse-table", "--strategies", "partition_default,partition_forced"],
     ],
+    # held-out test queries; 2 seeds x 2 Zipf exponents; tau filled in by select_tau() from the tuning runs
+    "final": [
+        ["--queries", "report", "--seed", "1", "--zipf", "1.0", "--tau", "{tau}", "--reps", "2", "--probes", "10"],
+        ["--queries", "report", "--seed", "2", "--zipf", "1.0", "--tau", "{tau}", "--reps", "2", "--probes", "10"],
+        ["--queries", "report", "--seed", "1", "--zipf", "1.2", "--tau", "{tau}", "--reps", "2", "--probes", "10"],
+        ["--queries", "report", "--seed", "2", "--zipf", "1.2", "--tau", "{tau}", "--reps", "2", "--probes", "10"],
+    ],
 }
+
+
+def select_tau(results_root: Path) -> tuple[int, dict]:
+    """Pre-declared rule (docs/research_log.md E7): among tuning runs (seed 0, tune queries), keep tau values whose
+    partition_default mean recall@10 is >= 0.99 in every size bucket; pick the lowest p95 latency over all queries;
+    if two are within 5% of each other, pick the larger tau (fewer indexes to build and maintain)."""
+    import csv
+    import numpy as np
+    cand = {}
+    for run in sorted(results_root.glob("*/manifest.json")):
+        m = json.loads(run.read_text(encoding="utf-8"))
+        a = m.get("args", {})
+        if a.get("queries") != "tune" or a.get("seed") != 0 or not a.get("tau"):
+            continue
+        rows = [r for r in csv.DictReader(open(run.parent / "per_query.csv", encoding="utf-8"))
+                if r["strategy"] == "partition_default" and r["kind"] in ("own", "probe")]
+        if not rows:
+            continue
+        rec = {b: np.mean([float(r["recall@10"]) for r in rows if r["bucket"] == b]) for b in {r["bucket"] for r in rows}}
+        p95 = float(np.percentile([float(r["latency_ms"]) for r in rows], 95))
+        cand[int(a["tau"])] = {"recall_by_bucket": rec, "p95_ms": p95, "ok": min(rec.values()) >= 0.99, "run": run.parent.name}
+    ok = {t: c for t, c in cand.items() if c["ok"]} or cand
+    best = min(c["p95_ms"] for c in ok.values())
+    tau = max(t for t, c in ok.items() if c["p95_ms"] <= best * 1.05)
+    return tau, cand
 
 
 def keep_awake(on: bool):
@@ -77,7 +109,16 @@ def main():
             if not cache_complete(name):
                 say(f"ABORT: embedding cache for {name} still incomplete")
                 return 1
-        for i, extra in enumerate(STAGES[a.stage]):
+        steps = STAGES[a.stage]
+        if a.stage == "final":
+            tune_status = (logs / "c3_pipeline_tune.status").read_text(encoding="utf-8").strip().splitlines()
+            if not tune_status or not tune_status[-1].endswith("stage complete"):
+                say("ABORT: tuning stage has not completed; not starting final runs")
+                return 1
+            tau, cand = select_tau(config.home() / "results" / "c3")
+            say(f"selected tau={tau} from tuning runs: {json.dumps(cand)}")
+            steps = [[x.replace("{tau}", str(tau)) for x in st] for st in steps]
+        for i, extra in enumerate(steps):
             done = logs / f"c3_{a.stage}_{i}.done"
             if done.exists():
                 continue

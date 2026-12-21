@@ -21,6 +21,7 @@ Environment for all entries unless stated: Windows 11 laptop (i5-13450HX, 16 thr
 | D6 | 2026-12-21 | **Working assumption (not yet confirmed by Avanish):** lifecycle becomes a supporting finding. C3 is the next main experiment | v0 is at ceiling and lexically leaky (E1). HoH/FRESCO cover the benchmark idea | Awaiting confirmation |
 | D7 | 2026-12-21 | C3 tenants are synthetic: pooled BEIR corpora split into Zipf-sized tenants, with each query's relevant docs kept in its tenant | No real tenant data. Keeps the qrels valid | Adopted (E2) |
 | D8 | 2026-12-21 | C3 runs on pgvector 1.0.0, pinned by image digest. 1.0 turned on HNSW iterative scan by default (`strict_order`) | The default behaviour is what users get. Record it exactly | Adopted |
+| D12 | 2026-12-22 | Final runs: 2 timing reps and 10 probes per tenant (pre-registered: 3 and 20) | 30 h vs 14 h of laptop time; the comparisons are unchanged, only precision drops | Final |
 | D11 | 2026-12-22 | HNSW builds are serial (no parallel maintenance workers) | Docker's default 64 MB /dev/shm cannot hold the parallel build's shared segment; changing the container was not approved | Final unless the container is recreated |
 | D10 | 2026-12-21 | C3 latency = server Planning + Execution Time (EXPLAIN ANALYZE, TIMING OFF), not client wall time | The Windows/WSL Docker port relay adds a flat ~44 ms to any request over a few KB (E3) | Final |
 | D9 | 2026-12-21 | C3 at two scales: S = 43k pooled BEIR docs (cached) for the pipeline and known-answer checks; L = about 0.8M docs for the reported results | 43k is too small for ANN behaviour to matter. Embedding throughput is 36 docs/s at batch 256, so L needs about 4-6 h of GPU time | Approved by Avanish 2026-12-21 (downloads + GPU time); embedding running |
@@ -60,6 +61,23 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E7 — 2026-12-22 02:40 IST — Final-run protocol, fixed before any tuning result was read
+
+**Written while tuning was still running.** I had seen only per-strategy wall times in the log, not recall or latency values.
+
+**τ selection rule** (`c3_pipeline.select_tau`, tested in `tests/test_c3_pipeline.py`):
+- Candidates: τ ∈ {1,000, 5,000, 20,000}, taken from the seed-0 tuning runs.
+- Keep a τ only if `partition_default` mean recall@10 is ≥ 0.99 in every size bucket.
+- Among those, pick the lowest p95 latency over all queries. If two are within 5%, pick the larger τ (fewer indexes).
+- If none passes, fall back to the same rule over all candidates, and report that.
+
+**Final runs.** Test-split ("report") queries only. Seeds {1, 2} × Zipf s {1.0, 1.2}, i.e. 4 runs, all 12 strategies, τ = the selected value.
+
+**Deviation from E2 (D12), for time.** Timing reps go from 3 to 2, and probes from 20 to 10 per tenant. At about 15 min per strategy per run, the pre-registered 3 reps and 20 probes would need about 30 h on this laptop; the reduced setting needs about 14 h. Neither change affects which strategies or buckets are compared. Both reduce precision, which the CIs will show.
+
+**Automation.** A second detached pipeline (`--stage final`) waits for the tuning pipeline to exit. It refuses to start unless the tuning stage logged "stage complete".
+
 
 ### E6 — 2026-12-22 — Tuning run failed at the index build; relaunched
 
