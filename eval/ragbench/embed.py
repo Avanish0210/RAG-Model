@@ -14,6 +14,8 @@ import requests
 PREFIXES = {
     "plain": {"doc": "", "query": ""},
     "nomic_prefix": {"doc": "search_document: ", "query": "search_query: "},
+    # snowflake-arctic-embed: documents raw, queries with the model card's retrieval instruction
+    "arctic": {"doc": "", "query": "Represent this sentence for searching relevant passages: "},
 }
 
 

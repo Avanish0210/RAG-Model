@@ -1,3 +1,4 @@
+import json
 import os
 
 import numpy as np
@@ -75,6 +76,34 @@ def test_pg_strategies_against_numpy():
         res = conn.execute(sql, {"q": c3.vec_literal(unit(1, 32, 5)[0]), "t": 2}).fetchall()
         _, ex_d = c3.exact_topk(m, members[2], unit(1, 32, 5)[0])
         assert c3.recall_vs_exact([float(r[1]) for r in res], ex_d) == 1.0
+        # partial HNSW indexes on one table: big tenants use their own partial index, small ones the B-tree
+        info = c3.build_partial(conn, "c3_test", doc_t, 500, 16, 64, log=lambda *_: None)
+        assert info["partial_hnsw_count"] == 2
+        q0 = c3.vec_literal(unit(1, 32, 5)[0])
+        for strat in ("partial_forced", "partial_default"):
+            settings, form = c3.STRATEGIES[strat]
+            c3.apply_settings(conn, settings)
+            sql = c3.sql_for(form, "c3_test")
+            plan0 = c3.server_time(conn, sql, {"q": q0, "t": 0})[1]
+            plan_small = c3.server_time(conn, sql, {"q": q0, "t": 2})[1]
+            assert plan_small != "hnsw"                              # no partial index for the 100-row tenant
+            if strat == "partial_forced":
+                assert plan0 == "hnsw"
+            js = json.dumps(conn.execute("EXPLAIN (FORMAT JSON) " + sql, {"q": q0, "t": 0}).fetchone()[0])
+            assert "docs_pi_t1_hnsw" not in js and "docs_pi_t2_hnsw" not in js    # never another tenant's index
+            for t in (0, 2):
+                res = conn.execute(sql, {"q": q0, "t": t}).fetchall()
+                assert all(int(r[0][1:]) in set(members[t]) for r in res)
+        # half-precision exact scan: needs the emb_h column; near-perfect recall, true distances returned
+        conn.execute("RESET ALL")
+        conn.execute("ALTER TABLE c3_test.docs ADD COLUMN emb_h halfvec(32)")
+        conn.execute("UPDATE c3_test.docs SET emb_h = emb::halfvec(32)")
+        sql = c3.sql_for("exact_half", "c3_test")
+        for t in (0, 1, 2):
+            res = conn.execute(sql, {"q": q0, "t": t}).fetchall()
+            _, ex_d = c3.exact_topk(m, members[t], unit(1, 32, 5)[0])
+            assert c3.recall_vs_exact([float(r[1]) for r in res], ex_d) >= 0.9
+            assert all(int(r[0][1:]) in set(members[t]) for r in res)
     finally:
         conn.execute("RESET ALL")
         conn.execute("DROP SCHEMA IF EXISTS c3_test CASCADE")

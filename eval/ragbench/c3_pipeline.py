@@ -22,6 +22,8 @@ from . import config
 
 PY = sys.executable
 DS = "scifact,nfcorpus,arguana,scidocs,fiqa,trec-covid,quora"
+ARCTIC_STRATS = ("exact,x_exact_halfvec,hnsw_off_ef40,hnsw_off_ef200,hnsw_strict_ef40,hnsw_strict_ef200,hnsw_relaxed_ef40,"
+                 "x_hnsw_strict_ef40_mst100k_mem8,planner_default,partition_default,partial_default,partial_forced")
 STAGES = {
     # tuning seed 0, tuning queries only; tau values reuse the same shared table
     "tune": [
@@ -38,7 +40,23 @@ STAGES = {
         ["--queries", "report", "--seed", "1", "--zipf", "1.2", "--tau", "{tau}", "--reps", "2", "--probes", "10"],
         ["--queries", "report", "--seed", "2", "--zipf", "1.2", "--tau", "{tau}", "--reps", "2", "--probes", "10"],
     ],
+    # E12 (pre-registered 2026-12-23): planned arms not yet run, on the same nomic embeddings and tau as "final".
+    # Strategies limited to what is new plus exact for pairing; then one run with each dataset as a tenant.
+    "supp_nomic": [
+        *[["--queries", "report", "--seed", sd, "--zipf", z, "--tau", "1000", "--reps", "2", "--probes", "10",
+           "--strategies", "exact,x_exact_halfvec,partition_default,partial_default,partial_forced"]
+          for z in ("1.0", "1.2") for sd in ("1", "2")],
+        ["--queries", "report", "--tenant-mode", "dataset", "--tau", "1000", "--reps", "2", "--probes", "50"],
+    ],
+    # E12: second embedder, settings fixed in advance (tau from the nomic tuning, no re-tuning); strategies that
+    # added nothing in the nomic runs are dropped (strict_ef100, strict_ef40_mst100k, planner_iter_off, partition_forced)
+    "final_arctic": [
+        *[["--queries", "report", "--seed", sd, "--zipf", z, "--tau", "1000", "--reps", "2", "--probes", "10",
+           "--strategies", ARCTIC_STRATS] for z in ("1.0", "1.2") for sd in ("1", "2")],
+        ["--queries", "report", "--tenant-mode", "dataset", "--tau", "1000", "--reps", "2", "--probes", "50"],
+    ],
 }
+STAGE_MODEL = {"supp_nomic": ("nomic-embed-text:latest", "plain"), "final_arctic": ("snowflake-arctic-embed:33m", "arctic")}
 
 
 def select_tau(results_root: Path) -> tuple[int, dict]:
@@ -77,8 +95,11 @@ def pid_alive(pid: int) -> bool:
     return str(pid) in out
 
 
-def cache_complete(name: str) -> bool:
-    d = config.home() / "cache" / "emb" / name / "nomic-embed-text_latest" / "plain"
+def cache_complete(name: str, model: str = "nomic-embed-text:latest") -> bool:
+    from .embed import _slug
+    d = config.home() / "cache" / "emb" / name / _slug(model) / "plain"
+    if not (d / "meta.json").exists():
+        return False
     meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
     need = (meta["n"] + meta["shard_size"] - 1) // meta["shard_size"]
     return len(list(d.glob("shard_*.npy"))) - len(list(d.glob("*.tmp.npy"))) >= need
@@ -87,8 +108,22 @@ def cache_complete(name: str) -> bool:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--wait-pids", default="")
-    ap.add_argument("--stage", choices=list(STAGES), required=True)
+    ap.add_argument("--stage", required=True, help="one stage, or several comma-separated, run in order")
     a = ap.parse_args()
+    stages = a.stage.split(",")
+    for st in stages:
+        if st not in STAGES:
+            raise SystemExit(f"unknown stage {st}")
+    rc = 0
+    for st in stages:
+        a.stage = st
+        rc = run_stage(a)
+        if rc:
+            return rc
+    return rc
+
+
+def run_stage(a):
     logs = config.subdir("logs")
     status = logs / f"c3_pipeline_{a.stage}.status"
     say = lambda m: status.open("a", encoding="utf-8").write(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {m}\n")
@@ -98,15 +133,17 @@ def main():
         say(f"started; waiting for pids {pids}")
         while any(pid_alive(p) for p in pids):
             time.sleep(60)
+        model, qvar = STAGE_MODEL.get(a.stage, ("nomic-embed-text:latest", "plain"))
         for name in DS.split(","):
             for attempt in range(3):                       # the embedder died early: resume it from its checkpoint
-                if cache_complete(name):
+                if cache_complete(name, model):
                     break
                 say(f"cache for {name} incomplete; resuming embedding (attempt {attempt + 1})")
                 with open(logs / f"embed_{name}_pipeline.log", "a", encoding="utf-8") as f:
-                    subprocess.run([PY, "-u", "-m", "ragbench.embed_beir", "--datasets", name, "--batch-size", "64"],
+                    subprocess.run([PY, "-u", "-m", "ragbench.embed_beir", "--datasets", name, "--batch-size", "64",
+                                    "--model", model, "--workers", "4"],
                                    stdout=f, stderr=subprocess.STDOUT, cwd=Path(__file__).resolve().parents[1])
-            if not cache_complete(name):
+            if not cache_complete(name, model):
                 say(f"ABORT: embedding cache for {name} still incomplete")
                 return 1
         steps = STAGES[a.stage]
@@ -124,7 +161,8 @@ def main():
             done = logs / f"c3_{a.stage}_{i}.done"
             if done.exists():
                 continue
-            cmd = [PY, "-u", "-m", "ragbench.c3", "--datasets", DS, "--schema", "c3", *extra]
+            cmd = [PY, "-u", "-m", "ragbench.c3", "--datasets", DS, "--schema", "c3", "--model", model,
+                   "--query-variant", qvar, *extra]
             say("running: " + " ".join(cmd[3:]))
             with open(logs / f"c3_{a.stage}_{i}.log", "a", encoding="utf-8") as f:
                 rc = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=Path(__file__).resolve().parents[1]).returncode

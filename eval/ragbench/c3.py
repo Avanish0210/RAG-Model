@@ -53,6 +53,13 @@ STRATEGIES = {
     "planner_default": ({}, "planner"),
     "planner_iter_off": ({"hnsw.iterative_scan": "off"}, "planner"),
     # LIST partition per tenant (pgvector README's advice for many tenants); HNSW only on partitions >= tau docs
+    # EXPLORATORY (added 2026-12-23, after the main runs): exact scan ordered by a half-precision copy of the vectors
+    # (suggested by Singhal 2026, zenodo 10.5281/zenodo.24286318); recall vs full-precision exact.
+    "x_exact_halfvec": ({}, "exact_half"),
+    # Planned in E2, first run 2026-12-23: per-tenant PARTIAL HNSW indexes (WHERE tenant = t) on one table,
+    # for tenants with >= tau docs; smaller tenants fall back to the B-tree + exact sort.
+    "partial_default": ({}, "partial"),
+    "partial_forced": ({"enable_seqscan": "off", "enable_bitmapscan": "off"}, "partial"),
     "partition_default": ({}, "partition"),
     "partition_forced": ({"enable_seqscan": "off", "enable_bitmapscan": "off"}, "partition"),
 }
@@ -64,6 +71,11 @@ def vec_literal(v: np.ndarray) -> str:
 
 
 def sql_for(form: str, schema: str) -> str:
+    if form == "partial":
+        return f"SELECT id, emb <=> %(q)s::vector FROM {schema}.docs_pi WHERE tenant = %(t)s ORDER BY emb <=> %(q)s::vector LIMIT {K}"
+    if form == "exact_half":
+        return (f"SELECT id, emb <=> %(q)s::vector FROM (SELECT id, emb FROM {schema}.docs WHERE tenant = %(t)s "
+                f"ORDER BY (emb_h <=> %(q)s::halfvec) + 0 LIMIT {K}) s")
     if form == "partition":
         return f"SELECT id, emb <=> %(q)s::vector FROM {schema}.docs_p WHERE tenant = %(t)s ORDER BY emb <=> %(q)s::vector LIMIT {K}"
     if form == "exact":
@@ -86,7 +98,8 @@ def query_role(name: str, split: str, qid: str, has_tune_split: bool) -> str | N
     return "tune" if h < 0.3 else "report"
 
 
-def load_pooled(names: list[str], embedder_kind: str, model: str, max_queries_per_split: int = 1000):
+def load_pooled(names: list[str], embedder_kind: str, model: str, max_queries_per_split: int = 1000,
+                query_variant: str = "plain"):
     """Returns ids, doc matrix, qids, query matrix, qrels (all splits), role per query ('tune'/'report')."""
     root = config.subdir("datasets")
     ids, mats, qids, qtexts, qrels, role = [], [], [], [], {}, {}
@@ -115,8 +128,8 @@ def load_pooled(names: list[str], embedder_kind: str, model: str, max_queries_pe
                 qtexts.append(d.queries[q])
                 qrels[key] = {f"{name}/{x}": sc for x, sc in d.qrels[q].items()}
                 role[key] = query_role(name, split, q, tune_split is not None)
-    emb = make_embedder(embedder_kind, "plain", model, config.OLLAMA_URL)
-    key = hashlib.sha1(("\n".join(qids) + emb.model).encode()).hexdigest()[:12]
+    emb = make_embedder(embedder_kind, query_variant, model, config.OLLAMA_URL)
+    key = hashlib.sha1(("\n".join(qids) + emb.model + ("" if query_variant == "plain" else query_variant)).encode()).hexdigest()[:12]
     qcache = config.subdir("cache", "c3") / f"queries_{key}.npy"
     if qcache.exists():
         qmat = np.load(qcache)
@@ -145,7 +158,8 @@ def recall_vs_exact(got_dists: list[float], exact_dists: np.ndarray, tol: float 
 
 # ---------------------------------------------------------------- postgres
 
-def build_table(conn, schema: str, ids, mat, doc_t, m: int, efc: int, log=print) -> dict:
+def build_table(conn, schema: str, ids, mat, doc_t, m: int, efc: int, log=print, shared_hnsw: bool = True,
+                halfvec: bool = False) -> dict:
     if not re.fullmatch(r"[a-z_][a-z0-9_]*", schema) or schema in ("public", "bench"):
         raise ValueError("schema must be a simple lower-case identifier and not public/bench")
     dim = mat.shape[1]
@@ -159,6 +173,17 @@ def build_table(conn, schema: str, ids, mat, doc_t, m: int, efc: int, log=print)
             cp.write_row((d, doc_t[d], vec_literal(mat[i])))
     log(f"  loaded {len(ids)} rows in {time.time() - t0:.0f}s")
     conn.execute(f"CREATE INDEX docs_tenant_idx ON {schema}.docs (tenant)")
+    info = {"hnsw_m": m, "hnsw_ef_construction": efc}
+    if halfvec:
+        t0 = time.time()
+        conn.execute(f"ALTER TABLE {schema}.docs ADD COLUMN emb_h halfvec({dim})")
+        conn.execute(f"UPDATE {schema}.docs SET emb_h = emb::halfvec({dim})")
+        conn.execute(f"VACUUM ANALYZE {schema}.docs")
+        log(f"  halfvec column in {time.time() - t0:.0f}s")
+    if not shared_hnsw:
+        conn.execute(f"ANALYZE {schema}.docs")
+        log("  shared HNSW skipped")
+        return info
     t0 = time.time()
     conn.execute("SET maintenance_work_mem = '4GB'")
     conn.execute("SET max_parallel_maintenance_workers = 0")
@@ -167,7 +192,7 @@ def build_table(conn, schema: str, ids, mat, doc_t, m: int, efc: int, log=print)
     conn.execute(f"ANALYZE {schema}.docs")
     size = conn.execute(f"SELECT pg_relation_size('{schema}.docs_hnsw_idx')").fetchone()[0]
     log(f"  HNSW built in {build_s:.0f}s ({size / 1e6:.0f} MB)")
-    return {"hnsw_build_s": build_s, "hnsw_bytes": size, "hnsw_m": m, "hnsw_ef_construction": efc}
+    return {**info, "hnsw_build_s": build_s, "hnsw_bytes": size}
 
 
 def apply_settings(conn, settings: dict):
@@ -209,10 +234,37 @@ def build_partitions(conn, schema: str, doc_t: dict, tau: int, m: int, efc: int,
             "partition_hnsw_bytes": nbytes}
 
 
+def build_partial(conn, schema: str, doc_t: dict, tau: int, m: int, efc: int, log=print) -> dict:
+    """docs_pi: plain copy of docs with a B-tree on tenant and a PARTIAL HNSW index (WHERE tenant = t) per tenant
+    with >= tau rows. Same rows, same tau as the partitions, so the two layouts are directly comparable."""
+    sizes: dict = defaultdict(int)
+    for t in doc_t.values():
+        sizes[t] += 1
+    dim = conn.execute(f"SELECT vector_dims(emb) FROM {schema}.docs LIMIT 1").fetchone()[0]
+    conn.execute(f"DROP TABLE IF EXISTS {schema}.docs_pi CASCADE")
+    conn.execute(f"CREATE TABLE {schema}.docs_pi (id text, tenant int NOT NULL, emb vector({dim}) NOT NULL)")
+    conn.execute(f"INSERT INTO {schema}.docs_pi SELECT id, tenant, emb FROM {schema}.docs")
+    conn.execute(f"CREATE INDEX docs_pi_tenant_idx ON {schema}.docs_pi (tenant)")
+    t0, n_idx, nbytes = time.time(), 0, 0
+    conn.execute("SET maintenance_work_mem = '4GB'")
+    conn.execute("SET max_parallel_maintenance_workers = 0")
+    for t in sorted(sizes):
+        if sizes[t] >= tau:
+            conn.execute(f"CREATE INDEX docs_pi_t{int(t)}_hnsw ON {schema}.docs_pi USING hnsw (emb vector_cosine_ops) "
+                         f"WITH (m = {m}, ef_construction = {efc}) WHERE tenant = {int(t)}")
+            nbytes += conn.execute(f"SELECT pg_relation_size('{schema}.docs_pi_t{int(t)}_hnsw')").fetchone()[0]
+            n_idx += 1
+    conn.execute(f"ANALYZE {schema}.docs_pi")
+    conn.execute("RESET ALL")
+    build_s = time.time() - t0
+    log(f"  partial indexes: HNSW on {n_idx} tenants (tau={tau}) in {build_s:.0f}s ({nbytes / 1e6:.0f} MB)")
+    return {"partial_tau": tau, "partial_hnsw_count": n_idx, "partial_hnsw_build_s": build_s, "partial_hnsw_bytes": nbytes}
+
+
 def plan_kind(txt: str) -> str:
     if "_hnsw" in txt:
         return "hnsw"
-    if "docs_tenant_idx" in txt:
+    if "tenant_idx" in txt:
         return "btree"
     if "Seq Scan" in txt:
         return "seq"
@@ -224,8 +276,14 @@ def plan_kind(txt: str) -> str:
 def run(args) -> Path:
     import psycopg
     names = [n.strip() for n in args.datasets.split(",") if n.strip()]
-    ids, mat, qids, qmat, qrels, role = load_pooled(names, args.embedder, args.model, args.max_queries_per_split)
-    doc_t, q_t = tenants.assign_tenants(ids, qrels, args.tenants, args.zipf, seed=args.seed)
+    ids, mat, qids, qmat, qrels, role = load_pooled(names, args.embedder, args.model, args.max_queries_per_split,
+                                                    args.query_variant)
+    if args.tenant_mode == "dataset":            # each source dataset is one tenant (topic-coherent tenants)
+        order = {n: i for i, n in enumerate(names)}
+        doc_t = {d: order[d.split("/", 1)[0]] for d in ids}
+        q_t = {q: order[q.split("/", 1)[0]] for q in qids}
+    else:
+        doc_t, q_t = tenants.assign_tenants(ids, qrels, args.tenants, args.zipf, seed=args.seed)
     bucket = tenants.size_buckets(doc_t)
     t_rows: dict = defaultdict(list)
     for i, d in enumerate(ids):
@@ -249,11 +307,16 @@ def run(args) -> Path:
     conn = psycopg.connect(args.pg_dsn, autocommit=True, prepare_threshold=None)
     pg_ver = conn.execute("SELECT version()").fetchone()[0]
     vec_ver = conn.execute("SELECT extversion FROM pg_extension WHERE extname='vector'").fetchone()
-    build = build_table(conn, args.schema, ids, mat, doc_t, args.m, args.efc) if not args.reuse_table else {}
-    if args.tau:
-        build.update(build_partitions(conn, args.schema, doc_t, args.tau, args.m, args.efc))
     strategies = [s.strip() for s in args.strategies.split(",")] if args.strategies else \
-        [s for s in STRATEGIES if args.tau or STRATEGIES[s][1] != "partition"]
+        [s for s in STRATEGIES if args.tau or STRATEGIES[s][1] not in ("partition", "partial")]
+    forms = {STRATEGIES[s][1] for s in strategies}
+    build = build_table(conn, args.schema, ids, mat, doc_t, args.m, args.efc,
+                        shared_hnsw=bool(forms & {"index", "planner"}), halfvec="exact_half" in forms) \
+        if not args.reuse_table else {}
+    if args.tau and "partition" in forms:
+        build.update(build_partitions(conn, args.schema, doc_t, args.tau, args.m, args.efc))
+    if args.tau and "partial" in forms:
+        build.update(build_partial(conn, args.schema, doc_t, args.tau, args.m, args.efc))
     rows = []
     for name in strategies:
         settings, form = STRATEGIES[name]
@@ -356,6 +419,8 @@ def parse(argv=None):
     ap.add_argument("--pg-dsn", default=config.PG_DSN)
     ap.add_argument("--embedder", choices=["ollama", "fake"], default="ollama")
     ap.add_argument("--model", default=config.EMBED_MODEL)
+    ap.add_argument("--query-variant", default="plain", help="query prefix set from embed.PREFIXES (docs are always plain)")
+    ap.add_argument("--tenant-mode", choices=["zipf", "dataset"], default="zipf")
     return ap.parse_args(argv)
 
 

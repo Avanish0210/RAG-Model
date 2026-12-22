@@ -21,6 +21,7 @@ Environment for all entries unless stated: Windows 11 laptop (i5-13450HX, 16 thr
 | D6 | 2026-12-21 | **Working assumption (not yet confirmed by Avanish):** lifecycle becomes a supporting finding. C3 is the next main experiment | v0 is at ceiling and lexically leaky (E1). HoH/FRESCO cover the benchmark idea | Awaiting confirmation |
 | D7 | 2026-12-21 | C3 tenants are synthetic: pooled BEIR corpora split into Zipf-sized tenants, with each query's relevant docs kept in its tenant | No real tenant data. Keeps the qrels valid | Adopted (E2) |
 | D8 | 2026-12-21 | C3 runs on pgvector 1.0.0, pinned by image digest. 1.0 turned on HNSW iterative scan by default (`strict_order`) | The default behaviour is what users get. Record it exactly | Adopted |
+| D13 | 2026-12-23 | Second embedder snowflake-arctic-embed 33m with settings copied from nomic (no re-tuning); add partial-index, halfvec (expl.) and dataset-as-tenant arms; lifecycle demoted to a supporting section (D6 confirmed by the user) | A robustness check must not be re-tuned to look good; the arms answer known reviewer objections (R5, partial indexes, Singhal 2026) | Final |
 | D12 | 2026-12-22 | Final runs: 2 timing reps and 10 probes per tenant (pre-registered: 3 and 20) | 30 h vs 14 h of laptop time; the comparisons are unchanged, only precision drops | Final |
 | D11 | 2026-12-22 | HNSW builds are serial (no parallel maintenance workers) | Docker's default 64 MB /dev/shm cannot hold the parallel build's shared segment; changing the container was not approved | Final unless the container is recreated |
 | D10 | 2026-12-21 | C3 latency = server Planning + Execution Time (EXPLAIN ANALYZE, TIMING OFF), not client wall time | The Windows/WSL Docker port relay adds a flat ~44 ms to any request over a few KB (E3) | Final |
@@ -61,6 +62,49 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E12 — 2026-12-23 02:15 IST — Pre-registration: second embedder, partial indexes, halfvec exact, dataset-as-tenant
+
+Written before any of these runs. D6 is now confirmed by the user: lifecycle is a supporting section and C3 is the main study.
+
+**Questions.**
+- Q1: are the C3 findings (H1-H5) specific to one embedding model?
+- Q2: do per-tenant *partial* HNSW indexes (planned in E2, not yet run) match partitions?
+- Q3 (exploratory): is an exact scan over half-precision vectors a cheaper exact baseline?
+- Q4: do topic-coherent tenants behave differently from the Zipf tenants, which are close to topic-random?
+
+**Second embedder.** `snowflake-arctic-embed:33m` (Ollama digest e8db018629b4).
+- It differs from nomic in family, size (33M vs 137M parameters), dimension (384 vs 768) and context (512 tokens).
+- Documents are embedded raw. Queries carry the model card's retrieval instruction (variant `arctic`).
+- Its cache is separate: `cache/emb/<dataset>/snowflake-arctic-embed_33m/plain`. Nothing is shared with the nomic cache.
+- All settings are fixed in advance and copied from nomic: τ = 1,000, m = 16, efc = 64, 2 reps, 10 probes. **No re-tuning.**
+
+**Arms.**
+- `partial_default` / `partial_forced`: one table, a B-tree on tenant, and `CREATE INDEX ... USING hnsw ... WHERE tenant = t` for tenants with ≥ τ docs.
+- `x_exact_halfvec` is **exploratory**, suggested by the Singhal 2026 preprint (zenodo 10.5281/zenodo.24286318; abstract only). It orders by `emb_h <=> q::halfvec` and returns the full-precision distance.
+- `x_hnsw_strict_ef40_mst100k_mem8` is repeated for arctic. It stays exploratory, outside the Holm family.
+
+**Runs.**
+1. `supp_nomic`: 4 runs (seeds 1, 2 × Zipf 1.0, 1.2) with exact, x_exact_halfvec, partition_default, partial_default, partial_forced. Then one dataset-as-tenant run (7 tenants, 50 probes) with all strategies.
+2. `final_arctic`: the same 4 seeds × Zipf, plus one dataset-as-tenant run.
+   - Dropped from the Zipf runs to save about 1 h each, because they added nothing on nomic: hnsw_strict_ef100 (lies between ef 40 and ef 200), hnsw_strict_ef40_mst100k (equal to ef 40), planner_iter_off, and partition_forced (same recall as default, slower).
+
+**Hypotheses.**
+- H6 (Q1): with arctic, H1 and H4 hold, and the H2 recall shortfall for tenants under 1% (recall < 0.95) is reproduced. Falsified if strict ef 40 reaches recall ≥ 0.95 in both buckets under 1%.
+- H7 (Q2): partial indexes reach recall within 0.01 of partitions in every bucket, with p95 within 2× of partitions. Falsified if either fails in any bucket under 10%.
+- Q3 is reported descriptively: recall and the median latency ratio vs exact.
+- H8 (Q4): with dataset tenants, strict ef 40 recall is higher than for Zipf tenants of similar size, because in-tenant neighbours are clustered in the graph.
+  - Only 7 tenants, so this is **descriptive**, with query-level bootstrap CIs and no Holm.
+
+**Statistics.** As in E11. The ≥10% bucket (≤ 6-8 clusters) is labelled descriptive: an exact sign-flip test cannot go below p = 2/2^k there.
+
+**Order and timing.**
+1. Arctic embedding: about 3 h at 4 concurrent requests. BEIR CIs run alongside, since neither is timed.
+2. Then supp_nomic, about 12 h.
+3. Then final_arctic, about 22 h. Expected finish about 16:00 IST on 24 Dec.
+
+A watchdog relaunches the pipeline if it stops, and the backup is refreshed at the end.
+
 
 ### E11 — 2026-12-23 01:30 IST — C3 final results (held-out queries, 4 runs) and verdicts on H1-H5
 
