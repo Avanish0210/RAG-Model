@@ -63,6 +63,19 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E14 — 2026-12-23 02:45 IST — Additions to E12 before its runs start (reference row, server settings)
+
+These were added after reading Singhal 2026 in full (via the related-work thread). They are **descriptive, not hypothesis tests**.
+- **Unfiltered reference.** Every run that builds the shared HNSW now measures unfiltered top-10 recall and latency at ef_search 40 and 200, on up to 500 own-tenant queries, against numpy exact over all docs. Output: `reference_unfiltered.csv`. This shows the index itself is healthy, so the filtered recall losses come from filtering.
+  - Smoke check (9k docs): 0.937 at ef 40 and 0.995 at ef 200.
+  - The supp_nomic Zipf runs do not build the shared index. The nomic reference comes from the nomic dataset-tenant run.
+- **Server settings** now go into every manifest (`server_settings`): max_parallel_workers_per_gather, work_mem, shared_buffers, jit, effective_cache_size, random_page_cost, and the hnsw.* defaults.
+  - Values read today: max_parallel_workers_per_gather = 2, work_mem 4MB, shared_buffers 128MB, jit on.
+  - The container's configuration has not changed since E2, so the E11 runs ran with these same values. Singhal sets parallel workers to 0; the paper must say ours were 2.
+- **Latency** is measured in the server (EXPLAIN ANALYZE planning + execution), not at the client. This is stated in the manifest.
+- `x_exact_halfvec` (E12) already covers Singhal's main recommendation. The analysis will add tenant sizes as document counts and the size at which exact search's p95 crosses 100 ms.
+
+
 ### E13 — 2026-12-23 02:30 IST — CIs and paired tests for the BEIR baseline tables (K2, K3)
 
 - `eval/ragbench/beir_stats.py` reads the final baseline runs (commit 35fff4e, full corpora, test queries; nomic plain) and writes `results/beir_analysis/beir_stats.md`.

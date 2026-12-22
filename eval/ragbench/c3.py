@@ -347,7 +347,39 @@ def run(args) -> Path:
         print(f"  {name}: {time.time() - t0:.0f}s; plans {dict(sorted(plans.items()))}", flush=True)
     conn.execute("RESET ALL")
 
+    # Reference (added 2026-12-23): unfiltered top-10 on the shared HNSW, to show the index itself is healthy.
+    ref_rows = []
+    if build.get("hnsw_build_s") is not None:
+        sample = sorted({j[1] for j in jobs if j[0] == "own"})[:500]
+        Q = np.stack([qmat[qidx[q]] for q in sample])
+        gt = []
+        for i in range(0, len(Q), 50):
+            d = 1.0 - mat @ Q[i:i + 50].T                                 # (n_docs, batch)
+            part = np.argpartition(d, K, axis=0)[:K]
+            gt += [np.sort(d[part[:, j], j]) for j in range(d.shape[1])]
+        sql_g = f"SELECT id, emb <=> %(q)s::vector FROM {args.schema}.docs ORDER BY emb <=> %(q)s::vector LIMIT {K}"
+        for ef in (40, 200):
+            apply_settings(conn, {"hnsw.ef_search": str(ef)})
+            for q, ex_d in zip(sample, gt):
+                pq = {"q": vec_literal(qmat[qidx[q]])}
+                res = conn.execute(sql_g, pq).fetchall()
+                lat, plan = server_time(conn, sql_g, pq)
+                ref_rows.append({"ef_search": ef, "qid": q, "recall@10": recall_vs_exact([float(x[1]) for x in res], ex_d),
+                                 "latency_ms": lat, "plan": plan})
+            sel = [r for r in ref_rows if r["ef_search"] == ef]
+            print(f"  reference unfiltered HNSW ef={ef}: recall@10 {np.mean([r['recall@10'] for r in sel]):.3f}, "
+                  f"p50 {np.median([r['latency_ms'] for r in sel]):.2f} ms ({len(sel)} queries)", flush=True)
+        conn.execute("RESET ALL")
+    server = {k: conn.execute(f"SHOW {k}").fetchone()[0] for k in
+              ("max_parallel_workers_per_gather", "work_mem", "shared_buffers", "jit", "effective_cache_size",
+               "random_page_cost", "hnsw.ef_search", "hnsw.iterative_scan", "hnsw.max_scan_tuples")}
+
     out = config.subdir("results", "c3", datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    if ref_rows:
+        with open(out / "reference_unfiltered.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(ref_rows[0]))
+            w.writeheader()
+            w.writerows(ref_rows)
     fields = ["strategy", "kind", "qid", "tenant", "tenant_size", "bucket", "returned", "recall@10", "ndcg@10",
               "ndcg@10_exact_np", "latency_ms", "plan"]
     with open(out / "per_query.csv", "w", newline="", encoding="utf-8") as f:
@@ -357,7 +389,8 @@ def run(args) -> Path:
     meta = manifest.collect(vars(args), config.OLLAMA_URL if args.embedder == "ollama" else None, args.model)
     meta.update({"postgres": pg_ver, "pgvector": vec_ver[0] if vec_ver else None, "n_docs": len(ids),
                  "n_tenants": len(t_rows), "tenant_sizes": sorted((len(r) for r in t_rows.values()), reverse=True),
-                 "build": build, "strategies": {s: STRATEGIES[s] for s in strategies}})
+                 "build": build, "strategies": {s: STRATEGIES[s] for s in strategies}, "server_settings": server,
+                 "latency_measured": "server side: EXPLAIN (ANALYZE, TIMING OFF) planning + execution time"})
     (out / "manifest.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     md = summarize(rows)
     (out / "summary.md").write_text(md, encoding="utf-8")
