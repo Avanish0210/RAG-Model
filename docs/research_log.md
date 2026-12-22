@@ -62,6 +62,16 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E10 — 2026-12-22 11:40 IST — Final run 2 killed mid-run; restarted; watchdog added
+
+- Between 11:32 and 11:38 the final pipeline (PID 20088) and its child `ragbench.c3` process disappeared. Nothing was written to the crash log, there was no Python traceback, and the Docker container stayed up (23 h). So the cause was external to Python, and I could not identify it. The event logs show only routine Windows activity (RestartManager session 11:09–11:12, time-service resync 11:08).
+- Run 1 (seed 1, Zipf 1.0) had completed at 09:35 and is unaffected (`results/c3/20261222-093508`).
+- Run 2 (seed 2, Zipf 1.0) had finished 6 of 13 strategies. Its partial log is kept as `logs/c3_final_1.killed_1135.log`. Partial runs write no per-query results, so no partial data can leak into the analysis.
+- Restarted at 11:38 (PID 32164). Run 2 restarts from scratch.
+- Added a watchdog, `C:\Users\LENOVO\RAG-Research-backup\watchdog_final.ps1`. Every 2 min it relaunches the pipeline if it is gone before "stage complete" (at most 5 restarts), then backs up all data when the stage is done.
+- New ETA for all 4 runs: about 00:30 IST on 23 Dec.
+
+
 ### E9 — 2026-12-22 05:20 IST — Tuning complete; τ chosen by the pre-declared fallback; final runs started
 
 - The tuning stage completed at 05:08.
