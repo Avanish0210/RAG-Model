@@ -43,3 +43,6 @@ eval/RAG-Research/
 __pycache__/
 .pytest_cache/
 *.pyc
+
+# local second copy of research data (not for git)
+research-backup/
