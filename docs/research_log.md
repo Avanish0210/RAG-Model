@@ -18,7 +18,7 @@ Environment for all entries unless stated: Windows 11 laptop (i5-13450HX, 16 thr
 | D3 | 2026-12-15 | Baselines use exact brute-force dense kNN. pgvector/HNSW is used only in the C3 study | No ANN error in the baselines | Final |
 | D4 | 2026-12-21 | The old lifecycle nDCG@10 values are invalid. Use the 2026-12-21 re-run | Scope bug, confirmed fixed by known-answer + ranx tests (E1) | Final |
 | D5 | 2026-12-21 | All lifecycle CIs and tests are clustered by article | 162 test queries come from only 39 articles | Final |
-| D6 | 2026-12-21 | **Working assumption (not yet confirmed by Avanish):** lifecycle becomes a supporting finding. C3 is the next main experiment | v0 is at ceiling and lexically leaky (E1). HoH/FRESCO cover the benchmark idea | Awaiting confirmation |
+| D6 | 2026-12-21 | Lifecycle becomes a supporting finding; C3 is the main study (**confirmed by the user 2026-12-23**) | v0 is at ceiling and lexically leaky (E1). HoH/FRESCO cover the benchmark idea | Final |
 | D7 | 2026-12-21 | C3 tenants are synthetic: pooled BEIR corpora split into Zipf-sized tenants, with each query's relevant docs kept in its tenant | No real tenant data. Keeps the qrels valid | Adopted (E2) |
 | D8 | 2026-12-21 | C3 runs on pgvector 1.0.0, pinned by image digest. 1.0 turned on HNSW iterative scan by default (`strict_order`) | The default behaviour is what users get. Record it exactly | Adopted |
 | D13 | 2026-12-23 | Second embedder snowflake-arctic-embed 33m with settings copied from nomic (no re-tuning); add partial-index, halfvec (expl.) and dataset-as-tenant arms; lifecycle demoted to a supporting section (D6 confirmed by the user) | A robustness check must not be re-tuned to look good; the arms answer known reviewer objections (R5, partial indexes, Singhal 2026) | Final |
@@ -50,7 +50,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 |---|---|---|---|
 | R1 | "The lifecycle benchmark duplicates HoH/FRESCO." | Lifecycle demoted to a supporting finding (D6). Cite them as lineage. Our angle is the local app with no version linkage + soft-deactivation | Open: needs related-work text |
 | R2 | "Synthetic cloze queries favour BM25; labels are noisy." | Query rebuild with LLM + automatic filters + 100-item human check with kappa (plan in E1) | Open |
-| R3 | "Filtered ANN is already studied (Curator, arXiv 2602.11443, Filtered-DiskANN, ACORN)." | Our study is tenant-specific (Zipf sizes), on pgvector 1.0 defaults, and measures task quality (nDCG), not only ANN recall. Partial indexes and partitions are covered; 2602.11443 does not cover iterative scan, tenants, or partitions | Open: E2 |
+| R3 | "Filtered ANN is already studied (Curator, arXiv 2602.11443, Filtered-DiskANN, ACORN)." | Our study is tenant-specific (Zipf sizes), on pgvector 1.0 defaults, and measures task quality (nDCG), not only ANN recall. Partial indexes and partitions are covered; 2602.11443 does not cover iterative scan, tenants, or partitions | Open: E2. **Add (2026-12-23):** Singhal 2026 (zenodo 10.5281/zenodo.24286318) compares shared HNSW, iterative scan, list partitioning and halfvec exact scan in pgvector 0.8.0 on synthetic vectors, recall only. Also Ushno 2026 (zenodo 10.5281/zenodo.24282172, abstract only), Lu et al. 2026 (PACMMOD, 10.1145/3802011) and HoneyBee (Zhong et al. 2026, PACMMOD, 10.1145/3786625). Our differences: real embeddings with relevance labels (nDCG), a Zipf mix of 200 tenants, pgvector 1.0, the planner's own choice, partial indexes, raised scan limits, and statistical tests |
 | R4 | "43k documents is too small for ANN conclusions." | Scale L, about 0.8M docs (D9) | Needs approval |
 | R5 | "Synthetic tenants are not real tenants." | Three Zipf exponents and 3 seeds. State as a limitation. Also report dataset-as-tenant (a natural domain split) | Planned |
 | R6 | "One embedder (nomic) only." | Add a second embedder for the main tables | Open: needs a model download |
@@ -339,8 +339,8 @@ All C3 tests pass. Smoke runs: 43,147 docs, 200 tenants, Zipf s=1.0, seed 0 (the
   - Iterative index scans arrived in 0.8.0 (2024-10-30). 1.0.0 enables them by default for HNSW.
   - The README itself recommends partial indexes for a few filter values, `PARTITION BY LIST` for many, and partitioning or separate tables for multitenancy.
   - So "use partitions for tenants" is documented advice. Our contribution must be *measuring* it, not recommending it.
-- *Unverified (search result only):* Curator: Efficient Indexing for Multi-Tenant Vector Databases (Jin et al., arXiv:2401.07119, 2024), a new index structure for multi-tenancy, not a pgvector study. Also unverified: Filtered-DiskANN and ACORN (to check).
-- *Gap as it stands:* no published measurement, as far as this search shows, of tenant-size-dependent recall, under-fill and **task-level nDCG** across pgvector filtering strategies, including the 1.0 default. This is a thin but real gap. It is publishable only if the measurements are careful and the guidance is concrete.
+- *Verified 2026-12-23 by the related-work thread (DOI resolves):* Curator: Efficient Indexing for Multi-Tenant Vector Databases (Jin et al., arXiv:2401.07119, 2024), a new index structure for multi-tenancy, not a pgvector study. Also unverified: Filtered-DiskANN and ACORN (to check).
+- *Gap as it stands:* **[Outdated 2026-12-23: Singhal 2026, Ushno 2026 and Shin 2026 (blog) each cover part of this; see R3 and E12.]** no published measurement, as far as this search shows, of tenant-size-dependent recall, under-fill and **task-level nDCG** across pgvector filtering strategies, including the 1.0 default. This is a thin but real gap. It is publishable only if the measurements are careful and the guidance is concrete.
 
 **Data.**
 - Pooled corpus = SciFact + NFCorpus + ArguAna + SCIDOCS (ids prefixed by dataset): 43,147 docs, 3,024 test queries.
@@ -422,7 +422,7 @@ Holm-corrected paired tests (cluster sign-flip permutation, 7 comparisons):
   - Lexical leakage: in 50.3% of changed queries the gold covers the query tokens strictly better than every stale version. This explains the tuned convex alpha of 0.1.
   - Label noise: 4 spot checks found 1 real fact update, 1 parser artefact, 1 misaligned passage and 1 rewording.
 - C2 trap: changed-query golds are recent passages by construction. Age features in a learned model would learn the construction.
-- Novelty (web search; HoH and FRESCO **unverified**, TemporalWiki verified):
+- Novelty (web search; TemporalWiki verified. **Update 2026-12-23:** HoH is confirmed as ACL 2025 long papers (10.18653/v1/2025.acl-long.301), FRESCO as Findings of EMNLP 2026, VersionRAG as arXiv only. 'EvolvingQA, arXiv 2311.08106' is Kim et al. 2024, "Carpe diem: On the Evaluation of World Knowledge in Lifelong Language Models", NAACL 2024, 10.18653/v1/2024.naacl-long.302, not read in full):
   - HoH (arXiv 2503.04800; possibly ACL 2025) and FRESCO (arXiv 2604.14227) already build outdated-information retrieval benchmarks from Wikipedia revisions.
   - VersionRAG (arXiv 2510.08109) covers versioned documents.
   - TemporalWiki (Jang et al., EMNLP 2022, doi 10.18653/v1/2022.emnlp-main.418) is the lineage.
