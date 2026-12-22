@@ -39,7 +39,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | K5 | Without deactivation, stale versions outrank the current one in 30-40% of changed queries | lifecycle-v0 re-run: StaleAbove BM25 0.302 [0.239, 0.365], dense 0.401 [0.331, 0.470] | ⚠️ cloze queries, noisy labels |
 | K6 | Soft-deactivation beats recency decay; recency adds nothing on top of deactivation | Latest@1 +0.068 [+0.025, +0.122], Holm p=0.028; recency in active scope −0.009 (n.s.) | ⚠️ same caveat |
 | K7 | Learned lifecycle-aware fusion beats tuned baselines among active documents | — | ⏳ untestable on v0 (ceiling) |
-| K8 | Tenant filtering on shared HNSW loses recall for small tenants; pgvector 1.0 iterative scan changes this at a latency cost | — | ⏳ E2 pre-registered |
+| K8 | Tenant filtering on shared HNSW loses recall for small tenants; pgvector 1.0's default iterative scan recovers only part of it (0.63 / 0.84 for tenants under 0.1% / 0.1-1%) at 11.5× exact's latency; per-tenant partitions reach ≥0.98 at ≤4.6 ms p95 | E11, `results/c3_analysis/report/analysis.md` (4 held-out runs, tenant-cluster CIs, Holm) | ✅ one embedder, one machine |
 | K9 | Hash-diff incremental re-embedding saves X% embedding cost at ≤Y nDCG change | — | ⏳ |
 | K10 | Cross-encoder reranking does not help on SciFact | MiniLM-L6, depth 50: 0.695 vs RRF 0.734 | ❌ for now: one weak model; the setup must be checked first |
 
@@ -61,6 +61,42 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E11 — 2026-12-23 01:30 IST — C3 final results (held-out queries, 4 runs) and verdicts on H1-H5
+
+**Setup.**
+- Runs: seeds {1, 2} × Zipf s {1.0, 1.2}, `--queries report`, τ = 1,000, 2 timing reps, 10 probes per tenant (D12).
+- Run directories: `results/c3/20261222-093508`, `20261222-155430`, `20261222-203219`, `20261223-010358`. Each run has 795,048 docs and 200 tenants.
+- pgvector 1.0.0 on PG 17.12 (image digest in E2). HNSW m=16, efc=64, nomic-embed-text 0a109f42. Commit at run time: 34e1727.
+- Analysis: `eval/ragbench/c3_stats.py` writes `results/c3_analysis/report/analysis.md` and `tests.csv`.
+  - CIs: cluster bootstrap over (run, tenant), 5,000 resamples.
+  - p-values: cluster sign-flip test with 100k permutations, Holm-corrected over the 168 pre-declared tests.
+  - The ≥10% bucket has only 6 (run, tenant) clusters, so its smallest attainable p is 2/64. It can never be significant, and only its CI is reported.
+
+**Main numbers** (recall@10 vs exact; p95 latency; under-filled = share of queries returning fewer rows than min(10, tenant size)):
+
+| strategy | <0.1% recall | p95 ms | under-filled | 0.1-1% recall | p95 ms | 1-10% recall | p95 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| exact (B-tree + sort) | 1.000 | 7.4 | 0 | 1.000 | 33.8 | 1.000 | 245 |
+| shared HNSW, iterative scan off, ef 40 | 0.028 | 2.3 | 0.999 | 0.095 | 2.3 | 0.371 | 2.3 |
+| shared HNSW, 1.0 default (strict, ef 40) | 0.631 | 77.3 | 0.174 | 0.842 | 63.0 | 0.912 | 11.7 |
+| strict, ef 200 | 0.644 | — | — | 0.861 | — | 0.959 | — |
+| relaxed, ef 40 | 0.640 | 70.2 | 0.170 | 0.876 | 62.7 | 0.958 | 11.3 |
+| *expl.* strict + 100k tuples + 8× scan memory | 0.912 | 334.9 | 0 | 0.907 | 278.6 | 0.913 | 12.0 |
+| planner default | 1.000 | 6.3 | 0 | 0.973 | 51.1 | 0.912 | 12.7 |
+| partition per tenant, τ = 1,000 | 1.000 | 4.6 | 0 | 0.993 | 4.6 | 0.984 | 2.3 |
+
+**Verdicts.**
+- **H1 supported.** Without iterative scan, tenants under 1% get 3-10% of their true top-10, and 98-100% of their queries are under-filled. Holm p = 0.0017, the floor for 168 tests.
+- **H2 split.** The latency half holds: for the smallest tenants the 1.0 default is 11.5× slower than exact (median ratio, CI [11.3, 11.8]). The recall half is **falsified**: recall is 0.63 and 0.84 for tenants under 1%, not ≥0.95, and 17% of the smallest tenants' queries are still under-filled. Raising ef_search or using relaxed_order barely helps (+0.01). Scan *memory* is what binds. With work_mem 4 MB × 8 recall reaches 0.91, but p95 rises to 335 ms. That part is exploratory (E8) and needs a pre-registered follow-up before it can be claimed.
+- **H3 supported.** The nDCG@10 drop is far smaller than the recall drop: −0.020 vs −0.369 for the smallest bucket (strict ef 40). The missed neighbours are mostly non-relevant. It is still significant and above the 0.005 "matters" threshold in every bucket.
+- **H4 supported, for 0.1-1% tenants only.** There the planner sometimes picks HNSW and loses recall (−0.027, Holm p = 0.0017) and nDCG (−0.008) while being slower at p95 than exact (51 vs 34 ms). For tenants under 0.1% it picks exact and is right.
+- **H5 (guideline).** A per-tenant partition with HNSW only above 1,000 docs gives recall ≥ 0.98 for every tenant under 10%, with p95 ≤ 4.6 ms in every bucket. It dominates every shared-index setting on both axes, except "off" on latency alone. Its nDCG is within 0.004 of exact everywhere, which is not significant after Holm.
+
+**Caveats.** One embedder, one machine, a 795k-doc scale, and 200 tenants. The ≥10% bucket is untestable (6 clusters). Partitions were sized by a τ rule whose recall floor was mis-specified (E9). The memory finding is exploratory.
+
+**Next.** Update K8. Write the C3 section of `eval/summary.md`. Possibly a pre-registered follow-up on scan memory, and a second embedder.
+
 
 ### E10 — 2026-12-22 11:40 IST — Final run 2 killed mid-run; restarted; watchdog added
 
