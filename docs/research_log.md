@@ -70,6 +70,10 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 - Restarted at 11:38 (PID 32164). Run 2 restarts from scratch.
 - Added a watchdog, `C:\Users\LENOVO\RAG-Research-backup\watchdog_final.ps1`. Every 2 min it relaunches the pipeline if it is gone before "stage complete" (at most 5 restarts), then backs up all data when the stage is done.
 - New ETA for all 4 runs: about 00:30 IST on 23 Dec.
+- **Backup I/O vs timing.** None of the backup copies overlapped a timed query that will be reported.
+  - The 10:21 copy (375 MB, 10 s) overlapped only the discarded run 2.
+  - The full 3.4 GB copy ran 11:38:18–11:38:27, between the stop and the relaunch.
+  - The move into `research-backup` (11:42–11:45) overlapped the new run 2's row loading (11:39–11:43), which is not timed. Its first timed query was after the index builds, around 12:00.
 
 
 ### E9 — 2026-12-22 05:20 IST — Tuning complete; τ chosen by the pre-declared fallback; final runs started
