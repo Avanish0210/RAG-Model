@@ -73,7 +73,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 - **Backup I/O vs timing.** None of the backup copies overlapped a timed query that will be reported.
   - The 10:21 copy (375 MB, 10 s) overlapped only the discarded run 2.
   - The full 3.4 GB copy ran 11:38:18–11:38:27, between the stop and the relaunch.
-  - The move into `research-backup` (11:42–11:45) overlapped the new run 2's row loading (11:39–11:43), which is not timed. Its first timed query was after the index builds, around 12:00.
+  - The move into `research-backup` (11:42–11:45) overlapped the new run 2's row loading (11:39–11:43), which is not timed. Its first timed query came after the row load (265 s), the HNSW build (523 s) and the partition build (317 s). That is no earlier than 11:57:23, the 11:38:58 launch plus those durations from `c3_final_1.log`, and 12 min after the move ended.
 
 
 ### E9 — 2026-12-22 05:20 IST — Tuning complete; τ chosen by the pre-declared fallback; final runs started
