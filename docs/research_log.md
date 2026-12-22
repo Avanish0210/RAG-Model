@@ -34,8 +34,8 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | # | Claim (draft wording) | Evidence | Status |
 |---|---|---|---|
 | K1 | Our BM25 matches published BEIR numbers | Week 2 SciFact/NFCorpus runs vs the BEIR paper table (citation to verify) | ✅ |
-| K2 | Hybrid (RRF/convex) beats the best single retriever on SciFact and ArguAna; gains on NFCorpus and SCIDOCS are negligible | `eval/summary.md` Week 4 table. Paired tests exist for SciFact; **CIs are needed for all four** | ⚠️ |
-| K3 | The app's default PostgreSQL FTS (OR + ts_rank_cd) is far below BM25. ts_rank with length normalisation closes most of the gap | Week 3/4 runs on 4 datasets | ⚠️ needs CIs |
+| K2 | CV-tuned convex fusion beats the best single retriever (dense) on SciFact (+0.040 [+0.017, +0.062]), NFCorpus (+0.019 [+0.009, +0.029]) and ArguAna (+0.011 [+0.006, +0.017]); on SCIDOCS the gain is +0.005, which is negligible and not significant. RRF never beats dense significantly after Holm | `results/beir_analysis/beir_stats.md` (paired query bootstrap, Holm over 32 tests) | ✅ one embedder |
+| K3 | The app's default PostgreSQL FTS (OR + ts_rank_cd) is far below BM25 (−0.08 to −0.36 nDCG@10). ts_rank with length normalisation closes 61-82% of that gap but stays significantly below BM25 on 3 of 4 datasets | `results/beir_analysis/beir_stats.md` | ✅ |
 | K4 | Oracle per-query routing beats tuned convex fusion by only about 0.03 nDCG@10 | Oracle analysis, SciFact/NFCorpus | ✅ (an upper bound, not a method) |
 | K5 | Without deactivation, stale versions outrank the current one in 30-40% of changed queries | lifecycle-v0 re-run: StaleAbove BM25 0.302 [0.239, 0.365], dense 0.401 [0.331, 0.470] | ⚠️ cloze queries, noisy labels |
 | K6 | Soft-deactivation beats recency decay; recency adds nothing on top of deactivation | Latest@1 +0.068 [+0.025, +0.122], Holm p=0.028; recency in active scope −0.009 (n.s.) | ⚠️ same caveat |
@@ -62,6 +62,19 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E13 — 2026-12-23 02:30 IST — CIs and paired tests for the BEIR baseline tables (K2, K3)
+
+- `eval/ragbench/beir_stats.py` reads the final baseline runs (commit 35fff4e, full corpora, test queries; nomic plain) and writes `results/beir_analysis/beir_stats.md`.
+- Per run: nDCG@10 with a 95% query-bootstrap CI. 8 paired comparisons per dataset, with a paired bootstrap p (10k resamples), Holm over 32 tests and d_z.
+- Convex fusion uses the cross-validated alpha only, so no test query tunes its own weight.
+
+**Results.**
+- Fusion vs the best single retriever (dense): convex-CV is significant and above the 0.01 threshold on SciFact, NFCorpus and ArguAna. It is not on SCIDOCS (+0.005).
+- RRF vs dense: not significant on any dataset after Holm. The SciFact (+0.032) and NFCorpus (+0.014) differences have CIs that exclude 0 before correction but not after.
+- Dense vs BM25: significant on ArguAna and SCIDOCS. On SciFact and NFCorpus the difference is above the threshold but not significant.
+- K2 and K3 were rewritten accordingly. The old K2 wording ("hybrid beats the best single on SciFact and ArguAna") was too narrow on NFCorpus and too loose about RRF.
+
 
 ### E12 — 2026-12-23 02:15 IST — Pre-registration: second embedder, partial indexes, halfvec exact, dataset-as-tenant
 
