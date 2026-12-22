@@ -23,3 +23,13 @@ def test_select_tau_rule(tmp_path):
     write_run(tmp_path, "d", 50000, {"<0.1%": 1.0}, 0.1, queries="report", seed=1)   # reporting runs are ignored
     tau, cand = P.select_tau(tmp_path)
     assert tau == 5000 and set(cand) == {1000, 5000, 20000}
+
+
+def test_signflip_known_answers():
+    import numpy as np
+    from ragbench import c3_stats as S
+    cl = np.repeat(np.arange(40), 5).astype(str)
+    assert S.signflip(np.full(200, 0.3), cl, n=20000) < 1e-4          # all clusters agree -> tiny p
+    rng = np.random.default_rng(1)
+    assert S.signflip(rng.normal(size=200), cl, n=20000) > 0.05       # pure noise -> not significant
+    assert S.signflip(np.ones(10), np.array(["a"] * 5 + ["b"] * 5), n=1000) >= 0.5   # 2 clusters: floor 2/4
