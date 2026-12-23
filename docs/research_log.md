@@ -63,6 +63,14 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E15 — 2026-12-23 06:50 IST — Observation during supp_nomic run 1: exact search slower than in E11
+
+- `exact` took 2,741 s in supp_nomic run 1 (seed 1, Zipf 1.0). The same seed and data took 1,977 s in E11 run 1, 39% longer. The plans are the same (all B-tree).
+- Likely causes: the docs table now also stores the `emb_h` halfvec column, so rows are wider, and the extra docs_p and docs_pi copies compete for the 128 MB shared_buffers and the OS cache.
+- **Consequence for analysis:** latency comparisons for the new arms (partial, halfvec) are made only *within* a supp_nomic run, paired against that run's own `exact` and `partition_default`. They are not compared against E11 latencies. Recall and nDCG are deterministic given the index and are unaffected.
+- Check when the run finishes: does partition_default's latency also differ from E11? If so, report the cache effect as a limitation (all layouts built in one database, as a deployment would choose one).
+
+
 ### E14 — 2026-12-23 02:45 IST — Additions to E12 before its runs start (reference row, server settings)
 
 These were added after reading Singhal 2026 in full (via the related-work thread). They are **descriptive, not hypothesis tests**.
