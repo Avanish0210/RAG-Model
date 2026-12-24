@@ -67,6 +67,24 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E25 — 2026-12-24 20:50 IST — E23 calibration: thresholds fixed before any held-out run
+
+Computed only from the nomic report runs named in E23 (E11 exact: `20261222-093508`, `-155430`, `-203219`, `20261223-010358`; E15 halfvec: `20261223-073736`, `-094350`, `-121759`, `-144340`). Per (run, tenant) p95 of server latency, 800 points per strategy. Script: `ragbench/decision_rule.py --calibrate` (same code as scratchpad `e23cal.py`).
+
+| | slope | R² | N at 20 ms | N at 50 ms | N at 100 ms |
+|---|---|---|---|---|---|
+| exact, log-log fit (**primary, as pre-registered**) | 0.748 | 0.959 | 2,846 | 9,683 | 24,453 |
+| halfvec, log-log fit (**primary**) | 0.737 | 0.966 | 11,354 | 39,375 | 100,876 |
+| exact, smallest calibration tenant over B (secondary) | | | 3,102 | 8,333 | 14,797 |
+| halfvec, smallest calibration tenant over B (secondary) | | | 10,350 | 22,187 | 44,407 |
+
+- **Primary rule R (pre-registered, unchanged):** at B = 50 ms, exact below 9,683 documents, halfvec from 9,683 to 39,375, partitions above.
+- **Problem seen at calibration, before any held-out run.** The log-log line is curved at the top: in the calibration data halfvec already exceeds 50 ms at 22,187 documents, while the fit puts the limit at 39,375. R will therefore likely fail the latency budget for tenants of about 22k-39k documents. This was not anticipated in E23. R stays the primary test and its result is reported whatever it is.
+- **Secondary rule R′ (added now, labelled as a deviation, exploratory):** the same ladder with the empirical thresholds in rows 3-4 (the smallest calibration tenant whose p95 exceeded B). Reported next to R; H15 is decided on R only.
+- Competitor thresholds are fixed too: Singhal ladder halfvec below 145,000, partitions above; tau for partitions is 1000 as in all runs, so "partition" for a tenant under 1000 documents means its exact scan inside the partition.
+- **In-sample smoke check (seen before the held-out runs, disclosed here).** To test the script, `decision_rule --evaluate` was run on one calibration run (`20261223-073736`, which lacks planner_default). At B = 50 ms: R 94.0% of tenants, R′ 96.5%, Singhal ladder 97.0%, partitions for all 97.0%, exact for all 90.0%, oracle 99.0%. R's failures are 10 latency (tenants in the curved part of the fit) and 2 recall. This is in-sample, so it is no test, but it predicts that H15 will likely be falsified by the Singhal ladder and by partitions-for-all. Nothing in R, R′, the competitors or H15 was changed after seeing it.
+- Marker `logs/e23_thresholds.done` created after this entry is committed; the held-out queue starts only after it and after E20/E21.
+
 ### E24 — 2026-12-24 20:40 IST — Result (exploratory): index build settings (E19)
 
 Runs (seed 1, report queries, all done 20:14, no restarts): arctic B s1.0 `20261224-133019`, s1.2 `20261224-145008`; nomic B s1.0 `20261224-175946`; arctic A s1.0 `20261224-190535`, s1.2 `20261224-201403`. Baselines (m16/efc64): arctic E16 `20261223-214133`, `20261224-020715`; nomic E11 `20261222-093508`. Recall is against numpy exact, so it is compared across runs; deltas are paired by tenant (same tenants and queries), 95% tenant-bootstrap CI, all queries (own and cross). Latency only within run.
