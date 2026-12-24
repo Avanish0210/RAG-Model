@@ -66,6 +66,18 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E18 — 2026-12-24 — Result: lifecycle-v1 generation yield (automatic filters only)
+
+qwen3:8b generated questions for all 1,032 lifecycle-v0 items. **499 passed** the automatic filters (48%): 160 of 586 changed items (27%) and 339 of 446 stable items (76%).
+
+- Changed items lost most to the change-type gate: the model labelled 147 as rewording and 20 as formatting, i.e. not a fact update. This says lifecycle-v0's "changed" links are often not real fact changes, which supports rebuilding it.
+- Other fail reasons (items can fail several): F0 identical or empty values 94, F2 n-gram overlap with gold 150 alone plus 36 combined, F3 gold-only answer check 56 alone plus about 40 combined, F4 stale-only check 6 alone.
+- Splits of passing items: train 85 changed / 215 stable, dev 22 / 43, test 53 / 81.
+- 15 of the 160 passing changed items (5 in test) are additions (old value "not mentioned"), not updates. Q4 in the hand-check should catch these; if they fail Q4 they are dropped from the changed set.
+- Caveat: test has only 53 changed items, so H1-H3 on the changed subset will have wide CIs. Report CIs; do not regenerate to enlarge it after seeing results.
+- Hand-check sheet built: 50 changed + 50 stable, second-annotator subset of 50. Sent to the user. H0 (≥85% pass, kappa ≥ 0.6) is decided only from that hand-check.
+- Data: eval/RAG-Research/datasets/lifecycle-v1 (gitignored), backed up to research-backup/datasets/lifecycle-v1.
+
 ### E17 — 2026-12-24 07:40 IST — Pre-registration: lifecycle query rebuild (lifecycle-v1) and hand-check batch
 
 Written before the full generation run. Only a 12-item smoke test was looked at, to fix the code. It found that the model sometimes reports identical old and new values, so filter F0 was added.
