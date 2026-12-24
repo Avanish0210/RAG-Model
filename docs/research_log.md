@@ -43,7 +43,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | K7 | Learned lifecycle-aware fusion beats tuned baselines among active documents | — | ⏳ untestable on v0 (ceiling) |
 | K8 | Tenant filtering on a forced shared HNSW loses recall for small tenants with both embedders. pgvector 1.0's default iterative scan recovers only part of it: 0.63 / 0.84 (nomic) and 0.56 / 0.72 (arctic) for tenants under 0.1% / 0.1-1%, at 11.5× / 30.7× exact's median latency for the smallest. The planner's own choice is exact for the smallest tenants but loses recall for 0.1-1% tenants (−0.027 nomic, −0.117 arctic). Per-tenant partitions are the fastest (p95 ≤ 4.6 ms) with recall ≥ 0.98 (nomic) / ≥ 0.92 (arctic) below 10% | E11, E16, `results/c3_analysis/{report,arctic_zipf}/analysis.md` | ✅ two embedders, one machine |
 | K9 | With the app's 800-token chunker, exact-hash reuse saves only 8% of embeddings; paragraph chunks save 67%. Near-duplicate reuse at θ 0.9 costs ≤ 0.005 nDCG@10 | E20, E26 | ✅ (one corpus, one embedder) |
-| K10 | Cross-encoder reranking does not help on SciFact | MiniLM-L6, depth 50: 0.695 vs RRF 0.734; BEIR's own BM25+MiniLM is 0.688 (E21) | ⏳ setup looks right; bge-reranker-base queued (E21) |
+| K10 | Off-the-shelf cross-encoders (MiniLM-L6, bge-reranker-base) do not beat tuned convex fusion on the four BEIR collections | Setup matches BEIR within 0.001 (E27); rerankers −0.007 to −0.22 vs convex | ✅ (negative; two models only) |
 | K11 | The nDCG@10 drop under the 1.0 default is much smaller than the recall drop (nomic −0.020 vs −0.369; arctic −0.067 vs −0.442 for tenants under 0.1%); the size of the ranking harm depends on the embedder | E11, E16 | ✅ (do not call the harm negligible) |
 | K12 | Partial per-tenant HNSW indexes match partitions on recall (within 0.01 everywhere, both models) at ≤ 1.5× their p95 where an index exists | E16, `robustness.md` H7 | ⚠️ H7 falsified on arctic <0.1% latency (0.94 vs 0.32 ms, no index used there) |
 | K13 | A half-precision exact scan keeps recall 1.000 and cuts exact latency 3-6×; its p95 stays < 10 ms for tenants up to 1% and reaches 100 ms at about 40-55k documents on this laptop | E16 Q3 and crossover | ⚠️ exploratory arm (added after tuning) |
@@ -61,11 +61,22 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | R7 | "No significance testing on BEIR tables." | Add cluster/paired bootstrap + Holm to `run_baselines` outputs for all 4 datasets | Open |
 | R8 | "Latency on a laptop in Docker is not reproducible." | Report medians and p95 over repeated warm runs, pin the image digest, publish the scripts, state the hardware | Planned in E2 |
 | R9 | "Hash-diff re-embedding is standard practice (indexing APIs)." | Claim only the measurement: cost saved vs quality change under chunk-boundary shift | Open |
-| R10 | "The reranker negative result is a setup bug." | Re-check against the published MiniLM result; try bge-reranker-base | Open |
+| R10 | "The reranker negative result is a setup bug." | Re-check against the published MiniLM result; try bge-reranker-base | Answered (E27): matches BEIR Table 2 within 0.001; bge-reranker-base also loses |
 
 ---
 
 ## Entries
+
+### E27 — 2026-12-25 04:35 IST — Result: reranker check (E21)
+
+Runs: scifact `20261224-211139`, nfcorpus `20261224-220337`, arguana `20261225-022449`, scidocs `20261225-043007` (depth 100, cuda, batch 32). Analysis `results/rerank_analysis/rerank_stats.md` (force-added).
+
+- **H13 supported: the setup is right.** Our BM25 top-100 + MiniLM-L6 vs BEIR Table 2 BM25+CE: SciFact 0.688 vs 0.688, NFCorpus 0.351 vs 0.350, SCIDOCS 0.165 vs 0.166 (all within 0.001); ArguAna (descriptive) 0.312 vs 0.311. R10 ("the negative result is a setup bug") is answered.
+- **H14 falsified.** bge-reranker-base never beats tuned convex fusion. Differences vs convex (any first stage): SciFact −0.026 to −0.030 (not significant after Holm), NFCorpus −0.044 to −0.050, SCIDOCS −0.047 to −0.051, ArguAna −0.206 to −0.219 (all significant, Holm p 0.0024). It beats MiniLM only on SciFact (0.712-0.716 vs 0.687-0.690); on ArguAna, whose queries are whole arguments, it collapses (0.19-0.20).
+- **MiniLM** also loses to convex fusion on SciFact (−0.052 to −0.055), ArguAna (−0.095 to −0.099) and SCIDOCS (−0.033 to −0.040), and ties on NFCorpus (−0.007 to −0.009, not significant, below "matters").
+- **First stage hardly matters for the reranked result** (within 0.01 across BM25, RRF, convex for each model and collection), so reranking discards most of what the hybrid first stage gained.
+- **Reading.** With a strong tuned hybrid first stage (nomic + BM25 convex fusion), these two off-the-shelf cross-encoders of 22M and 278M parameters do not help on these four collections. This is consistent with BEIR, where BM25+CE loses to BM25 on ArguAna and gains little elsewhere. We claim only these two models; larger or domain-tuned rerankers are not tested.
+- **Cost.** Reranking time on this laptop GPU: MiniLM about 15-40 min per collection, bge-reranker-base about 35 min (SciFact) to 3 h 40 min (ArguAna). Not a timing study.
 
 ### E26 — 2026-12-24 22:45 IST — Result: hash-diff incremental re-embedding (E20)
 
