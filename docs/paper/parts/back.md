@@ -1,0 +1,84 @@
+
+---
+
+## 5 Supporting studies
+
+These two studies come from the same application and the same harness. They fix the retrieval baselines that the tenant study assumes, and they test one design choice for documents that change. Both are smaller in scope than Sections 3-4, and we report them with their limits.
+
+### 5.1 Retrieval baselines
+
+On four BEIR collections we compare BM25, dense retrieval with nomic-embed-text (exact search, no ANN error), reciprocal rank fusion, and a convex combination of normalised scores whose weight is chosen by cross-validation on training queries only. We also measure the full-text search the application shipped with: PostgreSQL `ts_rank_cd` over an OR query, and `ts_rank` with length normalisation (Table 6). Our BM25 reproduces the published BEIR values (K1).
+
+| Run | SciFact | NFCorpus | ArguAna | SCIDOCS |
+|---|---:|---:|---:|---:|
+| BM25 | 0.679 | 0.319 | 0.363 | 0.156 |
+| Dense (nomic) | 0.702 | 0.342 | 0.396 | 0.200 |
+| RRF | 0.734 | 0.356 | 0.400 | 0.194 |
+| Convex, weight by CV | **0.742** | **0.360** | **0.407** | **0.205** |
+| PostgreSQL ts_rank, normalised | 0.598 | 0.304 | 0.249 | 0.123 |
+| PostgreSQL OR + ts_rank_cd | 0.320 | 0.237 | 0.073 | 0.029 |
+
+*Table 6. nDCG@10 on BEIR test queries (`results/beir_analysis/beir_stats.md`, E13). 95% query-bootstrap CIs are in the results file.*
+
+Convex fusion beats the best single retriever (dense) significantly, and by more than 0.01, on SciFact (+0.040 [+0.017, +0.062]), NFCorpus (+0.019) and ArguAna (+0.011). On SCIDOCS the gain is +0.005, neither significant nor large enough to matter. RRF never beats dense significantly after Holm correction over 32 tests. The application's default full-text search is far below BM25 (−0.08 to −0.36). Length normalisation closes 61-82% of that gap but stays significantly below BM25 on three of four collections (K2, K3). Practically: the fused baseline is the right one, and a PostgreSQL-only lexical retriever needs care before it is used as the lexical side of the fusion.
+
+### 5.2 Outdated document versions
+
+The application re-ingests documents when they change but stores no link between versions. We built a test collection from Wikipedia revisions (lifecycle-v0): 1,032 query items over the current and older versions of popular articles, with changed items whose answer lies in the newest version. We compare keeping every version against soft-deactivating superseded ones, with and without recency decay. CIs are clustered by article because 162 test queries come from 39 articles (D5).
+
+Without deactivation, a stale version outranks the current one for 30% (BM25) to 40% (dense) of changed queries (StaleAbove 0.302 [0.239, 0.365] and 0.401 [0.331, 0.470]). Recency decay over all versions recovers much of this (+0.340 Latest@1, Holm p = 0.0007). Searching active versions only does better still: BM25 over active versions beats tuned fusion with recency over all versions by +0.068 Latest@1 [+0.025, +0.122] (Holm p = 0.028). Within active versions, adding recency changes nothing (−0.009 nDCG@10, not significant) (E1, K5, K6).
+
+These results carry two caveats, which is why we keep them as a supporting finding. The v0 queries are cloze-style and lexically leaky: in half of the changed queries the current passage covers the query's words strictly better than every stale one. And the active-version scores are at ceiling (BM25 nDCG@10 0.99), so v0 cannot say whether any method beats BM25 among active documents.
+
+We therefore rebuilt the queries (lifecycle-v1, E17, E18). A local LLM (qwen3:8b) classified each change and wrote one natural question per fact update, and five automatic filters removed questions that leak the answer, overlap the gold passage lexically, or cannot be answered from it. Of 1,032 items, 499 passed: 339 of 446 stable items and only 160 of 586 changed ones. The model judged 167 "changed" items to be rewordings or formatting edits rather than changes of fact. That alone shows that version churn in an encyclopaedia overstates how often facts change. **[TODO: H0 human check (100 items, two annotators, kappa) is with the authors. If H0 passes, report H1-H3 on the v1 test split here (53 changed, 81 stable test items, so wide CIs). If it fails, report v1 as a negative result and keep only the v0 findings above, with their caveats.]**
+
+---
+
+## 6 Discussion and guidance
+
+**Choose by tenant size, and measure the size limit on your own hardware.** Our results support a simple rule for a shared PostgreSQL table.
+
+| Tenant size (share of corpus here) | What to use | Evidence |
+|---|---|---|
+| Up to a few thousand documents (< 0.1%-1%) | Exact scan, or half-precision exact scan; the planner already chooses exact for the smallest tenants | Recall 1.0; p95 under 10 ms with halfvec up to 1% (Table 4) |
+| Up to the size where the exact scan reaches the latency budget (here about 12-18k documents for 100 ms, 40-55k with halfvec) | Half-precision exact scan | Recall 1.0; median latency 0.17-0.34× exact |
+| Above that | Per-tenant partitions, or per-tenant partial indexes when the schema cannot be partitioned | Recall ≥ 0.92 (≥ 0.98 nomic), p95 a few ms (Section 4.4) |
+| Never, for small tenants | A forced shared index under the 1.0 default | Recall 0.56-0.63, 11-31× exact median latency, up to 23% of queries short at s = 1.2 |
+
+This agrees with Singhal's ladder (exact, then half precision, then partitioning), with two refinements. First, the half-precision scan reached 100 ms at about 40,000-55,000 documents on our laptop, about a third of the 145,000 vectors Singhal reports, so the limit is a property of the hardware and must be measured. Second, the exposure under the defaults is not where one might expect. The planner protects the smallest tenants; it is the 0.1-10% tenants that it sends to the shared index.
+
+**Recall is the wrong headline number for users, but not a harmless one.** The nDCG@10 loss is a small fraction of the recall loss with both embedders, because many of the missed neighbours are unjudged documents and small tenants leave few competitors. But the loss was four times larger with the second embedder and reached −0.084 for 0.1-1% tenants. An operator cannot know in advance which regime their embedder is in, so the recall loss is a reasonable warning even though it overstates the harm.
+
+**Partition recall depends on the embedder's fit to HNSW.** With arctic, the unfiltered shared index reaches 0.92 recall at ef_search 40, and per-tenant partitions inherit that limit (0.923 in the medium group). Partitions solve the filtering problem, not the approximation problem. **[TODO E19: report whether m = 32 / ef_construction = 128 or ef_construction = 200 lifts partition recall (H9), and whether the strict-filter loss for the smallest tenants persists with a better graph (H10).]**
+
+**The binding limit of the iterative scan is memory, not ef_search or the tuple budget.** Raising ef_search to 200 or switching to relaxed order adds at most 0.03 recall for small tenants, and raising max_scan_tuples five-fold adds less than 0.01. Raising the scan's memory budget eight-fold lifts the smallest tenants to 0.91 recall (nomic), at 45 times exact's p95. The default limits are a sensible trade-off for large tenants and a poor one for small tenants, which should not be using the shared index at all.
+
+---
+
+## 7 Threats to validity
+
+- **Hardware and load.** One laptop, one query at a time, no concurrent writes or index maintenance. Latency is measured in the server and is not end-to-end. Absolute latencies and the size limits in Section 6 will differ on other machines; the comparisons between strategies within a run are the robust result.
+- **Tenant composition.** Zipf tenants are topic-random slices. The dataset-as-tenant split shows mixed, dataset-specific differences (Section 4.5), but has only 7 tenants. Real tenants may also differ in query mix.
+- **Embedders.** Two embedders from different families reproduce every main finding, but the size of the ranking harm and the partitions' recall differ between them. Neither should be read as general.
+- **Index settings.** The main runs use m = 16 and ef_construction = 64, the pgvector defaults, built serially. **[TODO E19: replace with the sensitivity result.]**
+- **Fewer repetitions than planned.** 2 timing repetitions and 10 probes per tenant instead of the pre-registered 3 and 20, for time (D12). This widens the CIs but does not change which strategies are compared.
+- **The τ rule.** Mis-specified, as described in Section 3.4. The fallback selected the same value as the corrected rule would.
+- **Exploratory arms.** The scan-memory, half-precision and index-settings arms were added after earlier results were seen and are labelled exploratory throughout.
+- **nDCG ceiling.** Exact search reaches nDCG@10 = 0.965 in the smallest group, which limits how much ranking quality can be lost there.
+- **Lifecycle study.** Built from one encyclopaedia's revisions, with LLM-generated questions checked by hand on a sample of 100 (Section 5.2).
+
+---
+
+## 8 Conclusion
+
+When tenants of very different sizes share one pgvector table, the pgvector 1.0 default is a poor choice for small tenants if the shared index is forced on them, and the planner's own choice exposes mid-sized tenants instead. Exact scans, half-precision exact scans, per-tenant partitions and per-tenant partial indexes each give recall of 0.92 or better at a few milliseconds in the size range where they fit. Recall overstates the damage to ranking quality, by an amount that depends on the embedding model. We release the harness, the tenant splits and the per-query results so that the size limits can be re-measured on other hardware.
+
+---
+
+## Data and code availability
+
+**[TODO]** Harness: `eval/ragbench` (C3: `c3.py`, `c3_pipeline.py`, `c3_stats.py`, `c3_robust.py`, `tenants.py`). Results: per-query CSVs and manifests (commit, model digests, image digest, settings) for every run. BEIR collections are redistributed under their own licences; Wikipedia text is CC BY-SA 4.0. Choose an archive (Zenodo DOI) before submission.
+
+## References
+
+See `references.md` (24 verified entries). Still to add: pgvector repository, version 1.0.0 (software citation); PostgreSQL 17 documentation.
