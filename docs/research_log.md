@@ -67,7 +67,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
-### E25 — 2026-12-24 20:50 IST — E23 calibration: thresholds fixed before any held-out run
+### E25 — 2026-12-24 20:20 IST — E23 calibration: thresholds fixed before any held-out run
 
 Computed only from the nomic report runs named in E23 (E11 exact: `20261222-093508`, `-155430`, `-203219`, `20261223-010358`; E15 halfvec: `20261223-073736`, `-094350`, `-121759`, `-144340`). Per (run, tenant) p95 of server latency, 800 points per strategy. Script: `ragbench/decision_rule.py --calibrate` (same code as scratchpad `e23cal.py`).
 
@@ -85,7 +85,7 @@ Computed only from the nomic report runs named in E23 (E11 exact: `20261222-0935
 - **In-sample smoke check (seen before the held-out runs, disclosed here).** To test the script, `decision_rule --evaluate` was run on one calibration run (`20261223-073736`, which lacks planner_default). At B = 50 ms: R 94.0% of tenants, R′ 96.5%, Singhal ladder 97.0%, partitions for all 97.0%, exact for all 90.0%, oracle 99.0%. R's failures are 10 latency (tenants in the curved part of the fit) and 2 recall. This is in-sample, so it is no test, but it predicts that H15 will likely be falsified by the Singhal ladder and by partitions-for-all. Nothing in R, R′, the competitors or H15 was changed after seeing it.
 - Marker `logs/e23_thresholds.done` created after this entry is committed; the held-out queue starts only after it and after E20/E21.
 
-### E24 — 2026-12-24 20:40 IST — Result (exploratory): index build settings (E19)
+### E24 — 2026-12-24 20:15 IST — Result (exploratory): index build settings (E19)
 
 Runs (seed 1, report queries, all done 20:14, no restarts): arctic B s1.0 `20261224-133019`, s1.2 `20261224-145008`; nomic B s1.0 `20261224-175946`; arctic A s1.0 `20261224-190535`, s1.2 `20261224-201403`. Baselines (m16/efc64): arctic E16 `20261223-214133`, `20261224-020715`; nomic E11 `20261222-093508`. Recall is against numpy exact, so it is compared across runs; deltas are paired by tenant (same tenants and queries), 95% tenant-bootstrap CI, all queries (own and cross). Latency only within run.
 
