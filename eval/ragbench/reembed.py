@@ -209,7 +209,7 @@ def stage_quality(arts, out: Path, chunkers=("P", "T800"), model: str = config.E
     queries = {}
     for l in open(ds / "queries.jsonl", encoding="utf-8"):
         q = json.loads(l)
-        if q["article"] in arts:
+        if arts.get(q["article"]):
             queries[q["_id"]] = q
     gold = {}
     for split in ("train", "dev", "test"):
@@ -225,6 +225,8 @@ def stage_quality(arts, out: Path, chunkers=("P", "T800"), model: str = config.E
         fn = CHUNKERS[name]
         ids, art_of, new_txt, assign = [], [], [], {}
         for title, revs in arts.items():
+            if not revs:
+                continue
             new, old = fn(revs[-1].text), (fn(revs[-2].text) if len(revs) > 1 else [])
             m = match(new, old)
             for i, c in enumerate(new):
