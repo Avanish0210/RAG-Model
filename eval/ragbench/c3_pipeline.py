@@ -25,6 +25,7 @@ DS = "scifact,nfcorpus,arguana,scidocs,fiqa,trec-covid,quora"
 ARCTIC_STRATS = ("exact,x_exact_halfvec,hnsw_off_ef40,hnsw_off_ef200,hnsw_strict_ef40,hnsw_strict_ef200,hnsw_relaxed_ef40,"
                  "x_hnsw_strict_ef40_mst100k_mem8,planner_default,partition_default,partial_default,partial_forced")
 IQ_STRATS = "exact,hnsw_off_ef40,hnsw_strict_ef40,hnsw_strict_ef200,planner_default,partition_default,partial_default"
+DR_STRATS = "exact,x_exact_halfvec,partition_default,partial_default,planner_default,hnsw_strict_ef40"
 STAGES = {
     # tuning seed 0, tuning queries only; tau values reuse the same shared table
     "tune": [
@@ -65,6 +66,13 @@ STAGES = {
                                     ("32", "128", ["--model", "nomic-embed-text:latest", "--query-variant", "plain"], ("1.0",)),
                                     ("16", "200", [], ("1.0", "1.2")))
           for z in zs],
+    ],
+    # E23 (pre-registered 2026-12-24): held-out settings for the size-based decision rule (nomic)
+    "decision_heldout": [
+        ["--queries", "report", "--seed", "3", "--zipf", "1.1", "--tau", "1000", "--reps", "2", "--probes", "10",
+         "--strategies", DR_STRATS],
+        ["--queries", "report", "--seed", "4", "--zipf", "1.0", "--tau", "1000", "--reps", "2", "--probes", "10",
+         "--strategies", DR_STRATS, "--datasets", "scifact,nfcorpus,arguana,scidocs,fiqa,trec-covid"],
     ],
 }
 STAGE_MODEL = {"index_quality": ("snowflake-arctic-embed:33m", "arctic"), "supp_nomic": ("nomic-embed-text:latest", "plain"), "final_arctic": ("snowflake-arctic-embed:33m", "arctic")}
