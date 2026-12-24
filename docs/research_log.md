@@ -41,7 +41,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | K6 | Soft-deactivation beats recency decay; recency adds nothing on top of deactivation | Latest@1 +0.068 [+0.025, +0.122], Holm p=0.028; recency in active scope −0.009 (n.s.) | ⚠️ same caveat |
 | K7 | Learned lifecycle-aware fusion beats tuned baselines among active documents | — | ⏳ untestable on v0 (ceiling) |
 | K8 | Tenant filtering on a forced shared HNSW loses recall for small tenants with both embedders. pgvector 1.0's default iterative scan recovers only part of it: 0.63 / 0.84 (nomic) and 0.56 / 0.72 (arctic) for tenants under 0.1% / 0.1-1%, at 11.5× / 30.7× exact's median latency for the smallest. The planner's own choice is exact for the smallest tenants but loses recall for 0.1-1% tenants (−0.027 nomic, −0.117 arctic). Per-tenant partitions are the fastest (p95 ≤ 4.6 ms) with recall ≥ 0.98 (nomic) / ≥ 0.92 (arctic) below 10% | E11, E16, `results/c3_analysis/{report,arctic_zipf}/analysis.md` | ✅ two embedders, one machine |
-| K9 | Hash-diff incremental re-embedding saves X% embedding cost at ≤Y nDCG change | — | ⏳ |
+| K9 | Hash-diff incremental re-embedding saves X% embedding cost at ≤Y nDCG change; the chunker's boundary shift decides how much | E20 (pre-registered, queued) | ⏳ |
 | K10 | Cross-encoder reranking does not help on SciFact | MiniLM-L6, depth 50: 0.695 vs RRF 0.734 | ❌ for now: one weak model; the setup must be checked first |
 | K11 | The nDCG@10 drop under the 1.0 default is much smaller than the recall drop (nomic −0.020 vs −0.369; arctic −0.067 vs −0.442 for tenants under 0.1%); the size of the ranking harm depends on the embedder | E11, E16 | ✅ (do not call the harm negligible) |
 | K12 | Partial per-tenant HNSW indexes match partitions on recall (within 0.01 everywhere, both models) at ≤ 1.5× their p95 where an index exists | E16, `robustness.md` H7 | ⚠️ H7 falsified on arctic <0.1% latency (0.94 vs 0.32 ms, no index used there) |
@@ -65,6 +65,21 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E20 — 2026-12-24 12:30 IST — Pre-registration: hash-diff incremental re-embedding (K9, R9)
+
+- **Question.** When a document is re-uploaded with edits, how much embedding work does reusing vectors of unchanged chunks save, how much does the chunker's boundary shift erode that, and does reusing vectors of *nearly* unchanged chunks cost retrieval quality?
+- **Data.** The cached Wikipedia snapshots behind lifecycle-v0: 179 articles × 8 snapshots about 7 months apart (1,253 consecutive pairs). Real editing, but with long gaps; more frequent re-uploads would change less per upload, so savings here are a lower bound for that pattern.
+- **Chunkers.** T800: replica of Spring AI 2.0.0-M2 `TokenTextSplitter` defaults (the app's `IngestionService`), checked line by line against the sources jar in `~/.m2`. T256: the same at 256 tokens. P: the lifecycle paragraph splitter.
+- **Rules.** Whole document (re-embed unless the text is identical); exact hash (whitespace-normalised SHA-1); near-duplicate reuse at word-Jaccard θ ∈ {0.95, 0.9, 0.8, 0.7} against the previous snapshot's chunks.
+- **Cost measure.** Share of chunks and of cl100k tokens that must be embedded, pooled over pairs, 95% CI by article bootstrap.
+- **Quality measure.** Dense nDCG@10 (nomic-embed-text, raw text) over the pooled latest-snapshot chunks of all articles, lifecycle-v0 queries (all splits: nothing is tuned), vectors fresh vs reused under each rule, for P and T800. A chunk is relevant if it contains the gold passage, else the chunk holding ≥ 50% of its words. Paired differences clustered by article; sign-flip p, Holm over the 8 θ × chunker tests; "matters" = |Δ| ≥ 0.005.
+- **H11 (boundary shift).** Exact-hash reuse saves at least 0.20 more of the chunks with P than with T800 (pooled share to embed, T800 minus P ≥ 0.20). Falsified if the difference is below 0.10.
+- **H12 (near-duplicate reuse).** At θ = 0.9 the nDCG@10 change vs fresh is within ±0.005 for both chunkers, with the CI inside ±0.01. Falsified if either CI's lower bound is below −0.01. Changed-query and stable-query differences reported separately (changed golds are, by construction, chunks that were edited, so this is the stress case).
+- **Sanity.** Exact-hash reuse must give Δ ≈ 0 (vectors of whitespace-identical text).
+- **Seen before writing this.** A 2-article smoke test to check the code (T800 exact hash still embeds 0.75 of chunks, P 0.32; nDCG Δ 0 on 10 queries). Its output was deleted; it is not part of the result.
+- **Run.** Queued to start after the E19 runs finish, so that embedding on the GPU does not disturb their timing. `python -m ragbench.reembed --stage both`.
+- **Claim limit (R9).** Hash-diff re-embedding is common practice in indexing pipelines; we claim only the measurement.
 
 ### E19 — 2026-12-24 12:15 IST — Pre-registration (exploratory): does a better HNSW graph change the C3 findings?
 
