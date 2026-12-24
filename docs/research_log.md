@@ -66,6 +66,19 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E19 — 2026-12-24 12:15 IST — Pre-registration (exploratory): does a better HNSW graph change the C3 findings?
+
+Prompted by E16 (arctic unfiltered recall 0.92 at ef 40; partitions 0.923 recall in the 1-10% bucket). Because the idea came from results already seen, everything here is **exploratory**: reported as a sensitivity analysis, not as confirmatory tests, and the headline settings stay m=16, efc=64.
+
+- **Question.** Are the arctic shortfalls caused by graph quality (fixable by build settings), and is the strict-filter loss in small tenants structural (not fixable by a better graph)?
+- **Configs.** B: m=32, efc=128. A: m=16, efc=200 (separates construction effort from degree). Runs: arctic B at s=1.0 and 1.2, nomic B at s=1.0 (reference), arctic A at s=1.0 and 1.2. Seed 1, report queries, tau=1000, 2 reps, 10 probes, same code path as E16.
+- **Strategies.** exact (pairing and latency reference within run), hnsw_off_ef40, hnsw_strict_ef40, hnsw_strict_ef200, planner_default, partition_default, partial_default. The unfiltered reference rows are recorded by every run.
+- **H9 (graph quality).** With B, arctic unfiltered recall@10 at ef 40 rises to ≥0.97 and partition_default recall in the 1-10% bucket rises by ≥0.03 over the matching E16 run (same seed and s). Falsified if the partition gain is below 0.02 in both s.
+- **H10 (structural).** With B, arctic hnsw_strict_ef40 recall in the <0.1% bucket stays below 0.85 (E16: 0.56-0.62). Falsified if it reaches ≥0.90.
+- **Descriptive.** Build time and index size against E16, latency within run, nomic B vs nomic E11/E15 to check the nomic conclusions do not depend on build settings.
+- **Comparison rule.** Recall and nDCG may be compared with the matching E16/E11 run (same seed, s, tenants and queries; recall is against numpy exact so it does not depend on run timing). Latency is compared only within run (E15).
+- **Expected time.** About 1.5-2 h per run, 8-10 h total, unattended with watchdog and backup.
+
 ### E18 — 2026-12-24 — Result: lifecycle-v1 generation yield (automatic filters only)
 
 qwen3:8b generated questions for all 1,032 lifecycle-v0 items. **499 passed** the automatic filters (48%): 160 of 586 changed items (27%) and 339 of 446 stable items (76%).

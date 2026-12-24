@@ -24,6 +24,7 @@ PY = sys.executable
 DS = "scifact,nfcorpus,arguana,scidocs,fiqa,trec-covid,quora"
 ARCTIC_STRATS = ("exact,x_exact_halfvec,hnsw_off_ef40,hnsw_off_ef200,hnsw_strict_ef40,hnsw_strict_ef200,hnsw_relaxed_ef40,"
                  "x_hnsw_strict_ef40_mst100k_mem8,planner_default,partition_default,partial_default,partial_forced")
+IQ_STRATS = "exact,hnsw_off_ef40,hnsw_strict_ef40,hnsw_strict_ef200,planner_default,partition_default,partial_default"
 STAGES = {
     # tuning seed 0, tuning queries only; tau values reuse the same shared table
     "tune": [
@@ -55,8 +56,18 @@ STAGES = {
            "--strategies", ARCTIC_STRATS] for z in ("1.0", "1.2") for sd in ("1", "2")],
         ["--queries", "report", "--tenant-mode", "dataset", "--tau", "1000", "--reps", "2", "--probes", "50"],
     ],
+    # E19 (pre-registered 2026-12-24, exploratory): does a better HNSW graph fix what the arctic runs showed?
+    # Seed 1 only, both Zipf exponents; B = m32/efc128 (both models), A = m16/efc200 (arctic). Later --model wins.
+    "index_quality": [
+        *[["--queries", "report", "--seed", "1", "--zipf", z, "--tau", "1000", "--reps", "2", "--probes", "10",
+           "--m", m, "--efc", efc, "--strategies", IQ_STRATS, *mod]
+          for (m, efc, mod, zs) in (("32", "128", [], ("1.0", "1.2")),
+                                    ("32", "128", ["--model", "nomic-embed-text:latest", "--query-variant", "plain"], ("1.0",)),
+                                    ("16", "200", [], ("1.0", "1.2")))
+          for z in zs],
+    ],
 }
-STAGE_MODEL = {"supp_nomic": ("nomic-embed-text:latest", "plain"), "final_arctic": ("snowflake-arctic-embed:33m", "arctic")}
+STAGE_MODEL = {"index_quality": ("snowflake-arctic-embed:33m", "arctic"), "supp_nomic": ("nomic-embed-text:latest", "plain"), "final_arctic": ("snowflake-arctic-embed:33m", "arctic")}
 
 
 def select_tau(results_root: Path) -> tuple[int, dict]:
