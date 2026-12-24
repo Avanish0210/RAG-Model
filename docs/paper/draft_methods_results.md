@@ -1,6 +1,6 @@
 # Draft: Methods and Results (tenant filtering in pgvector)
 
-Status: first draft, 2026-12-23. Every number cites its source in the research log (`docs/research_log.md`, entries E#) or a results file. Bracketed items marked **[pending E12]** are filled in when the second-embedder and partial-index runs finish. Citations use keys from the related-work document; anything not read in full is marked there.
+Status: second draft, 2026-12-24, with the robustness runs (E16) filled in. Every number cites its source in the research log (`docs/research_log.md`, entries E#) or a results file. Citations use keys from the related-work document; anything not read in full is marked there.
 
 ---
 
@@ -27,7 +27,7 @@ We pool seven BEIR collections into one table of 795,048 documents (Table 1). Th
 
 *Table 1. Pooled corpus. A collection's queries come from its test split, capped at 1,000 by a fixed hash order. Collections with a dev or train split use it for tuning. Collections with only a test split hold out a fixed, hash-chosen 30% of test queries for tuning, and those queries are never reported (E2, E4).*
 
-We embed documents and queries with nomic-embed-text v1.5 (137M parameters, 768 dimensions; Ollama 0.40.23, model digest 0a109f42). Text is embedded raw, without task prefixes, matching the application this study is drawn from (E4). Vectors are unit-normalised, and similarity is cosine. A second embedder, snowflake-arctic-embed 33M (384 dimensions), repeats the study with all settings fixed in advance **[pending E12]**.
+We embed documents and queries with nomic-embed-text v1.5 (137M parameters, 768 dimensions; Ollama 0.40.23, model digest 0a109f42). Text is embedded raw, without task prefixes, matching the application this study is drawn from (E4). Vectors are unit-normalised, and similarity is cosine. A second embedder, snowflake-arctic-embed 33M (384 dimensions, Ollama digest e8db018629b4), repeats the study with every setting copied from the nomic runs and no re-tuning (E12). Its documents are embedded raw and its queries carry the model's retrieval instruction.
 
 ### 3.3 Tenants
 
@@ -44,7 +44,7 @@ At s = 1.0 tenant sizes range from 668 to 134,609 documents (median 1,326). At s
 
 The component constraint has a side effect. TREC-COVID's judged documents form one component of 17,537 documents, so its queries always land in medium or large tenants (E3).
 
-Because tenants are filled by size rather than topic, a tenant is close to a random slice of the corpus. A separate split makes each source collection one tenant, so tenants are topic-coherent **[pending E12]**.
+Because tenants are filled by size rather than topic, a tenant is close to a random slice of the corpus. A separate split makes each source collection one tenant, so tenants are topic-coherent. It has 7 tenants of 3,633 to 522,931 documents, with 50 probe queries each (E12).
 
 ### 3.4 Strategies
 
@@ -60,9 +60,9 @@ All strategies return the top 10 documents of the query's tenant by cosine dista
 | planner default | shared table, B-tree + HNSW | PostgreSQL chooses the plan; all settings at their defaults |
 | planner, iterative scan off | as above | as above, with iterative scan off (the pre-1.0 default) |
 | partition | LIST partition per tenant | HNSW only on partitions with ≥ τ documents; smaller partitions are scanned |
-| partial index | shared table, B-tree + one partial HNSW per tenant with ≥ τ documents | `WHERE tenant = t` partial indexes **[pending E12]** |
+| partial index | shared table, B-tree + one partial HNSW per tenant with ≥ τ documents | `WHERE tenant = t` partial indexes; smaller tenants use the B-tree and an exact sort |
 | *exploratory:* 8× scan memory | shared HNSW | strict order, 100k tuples, `hnsw.scan_mem_multiplier = 8` |
-| *exploratory:* halfvec exact | shared table | exact scan ordered by a half-precision copy of the vectors **[pending E12]** |
+| *exploratory:* halfvec exact | shared table | exact scan ordered by a half-precision (`halfvec`) copy of the vectors; returns full-precision distances |
 
 *Table 2. Strategies. "Forced" strategies disable sequential and bitmap scans so that the intended index is used. We check the plan of every query (§3.6).*
 
@@ -82,11 +82,11 @@ Each tenant also receives 10 probe queries drawn from the held-out set, so that 
 - The SQL exact strategy reproduces the NumPy exact nDCG@10 to four decimals in every run (e.g. 0.7366 = 0.7366), with recall 1.000 in every group (E8, E11).
 - Every query's executed plan is recorded. Forced strategies used the intended index on 100% of queries.
 - A test suite checks that no strategy ever returns another tenant's document, that forced plans are as intended, and that partition and partial-index layouts use their index only where one exists (`eval/tests/test_c3.py`).
-- An unfiltered top-10 search on the shared HNSW is measured in each run as a reference for index health **[pending E12]**.
+- In every run that builds the shared HNSW, an unfiltered top-10 search on 500 queries is measured against NumPy exact search over all documents, as a check on the index itself (E14). Recall at ef_search 40 is 0.998 for nomic and 0.917-0.943 for arctic (0.994-1.000 at ef 200).
 
 ### 3.7 Design and statistics
 
-Settings and the τ rule were fixed on seed 0 with tuning queries (E7, E9). The reported results use held-out queries only, in four runs: seeds {1, 2} × Zipf s {1.0, 1.2}. Each run rebuilds the tables and indexes from scratch.
+Settings and the τ rule were fixed on seed 0 with tuning queries (E7, E9). The reported results use held-out queries only, in four runs per configuration: seeds {1, 2} × Zipf s {1.0, 1.2}. Each run rebuilds the tables and indexes from scratch. The partial-index and half-precision arms for nomic come from four further runs with the same seeds; because those runs hold more data in the same database, their latencies are compared only with the exact and partition strategies measured in the same runs (E15).
 
 We compare each strategy with exact search, and with the pgvector 1.0 default, per size group. The tests are paired: the same query, tenant and run under both strategies.
 - **Confidence intervals:** cluster bootstrap over (run, tenant) pairs, 5,000 resamples.
@@ -94,6 +94,7 @@ We compare each strategy with exact search, and with the pgvector 1.0 default, p
 - **Effect size:** we report d_z.
 - **What counts as mattering:** a recall difference of at least 0.01, or an nDCG@10 difference of at least 0.005.
 - **The large group:** it has at most 6 clusters, so an exact test cannot fall below p = 2/2⁶. We report it descriptively.
+- **Dataset-as-tenant runs:** 7 tenants, so we bootstrap over queries and report them descriptively, without tests.
 
 Hardware: one laptop, with an Intel Core i5-13450HX and 24 GB RAM. PostgreSQL 17.12 with pgvector 1.0.0 runs in Docker 29.8.2 (16 CPUs and 11.5 GB available to the container). Settings: shared_buffers 128 MB, work_mem 4 MB, max_parallel_workers_per_gather 2, jit on. One query runs at a time, with nothing else running (E14).
 
@@ -148,23 +149,55 @@ A LIST partition per tenant, with HNSW only on partitions of at least 1,000 docu
 
 Against the 1.0 default it is better on both axes in every group. Against exact search it trades at most 0.016 recall below 10% for latency up to 100 times lower in the medium group (p95 2.3 ms against 245 ms). The pgvector documentation recommends partitioning for multi-tenancy. Our results quantify that advice and show where it matters most.
 
-Partial indexes **[pending E12: H7]**. Half-precision exact scan **[pending E12]**.
+**Partial indexes match partitions on recall.** One shared table with a partial HNSW index per tenant (`WHERE tenant = t`, for tenants of at least 1,000 documents) reaches the partitions' recall within 0.01 in every group, with both embedders (largest gap −0.010, arctic small group). With nomic its p95 is 1.3-1.5× that of partitions (6.7 against 4.7 ms for tiny and small tenants). With arctic the ratio is at most 1.5× where a partial index exists. In the tiny group it is 2.9× (0.94 against 0.32 ms), where no partial index exists and the gap is the shared table's B-tree lookup against a scan of a small partition. By our pre-registered rule (p95 within 2× in every group), this falsifies the hypothesis for arctic, by 0.6 ms (E16, H7). Partial indexes are an option when the schema cannot be partitioned, at a latency cost below one millisecond.
+
+**A half-precision exact scan is the cheapest way to stay exact** (exploratory). Ordering by a `halfvec` copy of the vectors and returning full-precision distances kept recall at 1.000 in every group and run. It cut the median latency of exact search to 0.17-0.34 times (Table 4). Its p95 stays under 10 ms for tenants up to 1% of the corpus (5.8 ms arctic, 9.0 ms nomic).
+
+| Group | nomic exact p95 | nomic halfvec p95 | arctic exact p95 | arctic halfvec p95 |
+|---|---:|---:|---:|---:|
+| tiny (< 0.1%) | 7.4 | 2.7 | 3.3 | 0.7 |
+| small (0.1-1%) | 42.8 | 9.0 | 29.6 | 5.8 |
+| medium (1-10%) | 482 | 146 | 403 | 120 |
+
+*Table 4. p95 latency in ms, exact against half-precision exact, measured in the same runs (E15, E16). Recall is 1.000 for both.*
+
+Plotting each tenant's p95 against its size, a full-precision exact scan reaches 100 ms at about 12,000-18,000 documents, for both embedders. The half-precision scan reaches it at about 40,000-55,000. Singhal (2026) reports about 145,000 vectors for a half-precision scan at 384 dimensions. Our lower figure comes from a laptop with two parallel workers, so the size limit should be measured on the target hardware.
 
 ### 4.5 Topic-coherent tenants and a second embedder
 
-**[pending E12: H6, H8; unfiltered reference row]**
+**A second embedder reproduces every main finding, and makes the losses larger** (Table 5). With snowflake-arctic-embed, post-filtering again returns almost nothing for small tenants (recall 0.027 and 0.086). The 1.0 default again falls short, at 0.558 and 0.721, against 0.631 and 0.842 with nomic. The planner again chooses exact search for every tiny tenant. In the small group it picks the shared index for 45% of queries and loses 0.117 recall. All of these differences are significant after Holm.
+
+| Arctic, 4 runs | Tiny: recall | nDCG diff | Small: recall | nDCG diff | Medium: recall | nDCG diff |
+|---|---:|---:|---:|---:|---:|---:|
+| shared HNSW, iterative scan off | 0.027 | — | 0.086 | — | 0.346 | — |
+| strict order (ef 40) = 1.0 default | 0.558 | −0.067 | 0.721 | −0.084 | 0.790 | −0.062 |
+| relaxed order (ef 40) | 0.580 | +0.001 | 0.807 | −0.003 | 0.890 | −0.012 |
+| planner default | 1.000 | 0 | 0.883 | −0.052 | 0.790 | −0.062 |
+| partition (τ = 1,000) | 1.000 | 0 | 0.973 | −0.017 | 0.923 | −0.029 |
+| partial index | 1.000 | 0 | 0.963 | −0.019 | 0.923 | −0.029 |
+
+*Table 5. Second embedder. nDCG diff is against exact search, on own-tenant queries.*
+
+Two results change with the embedder.
+- **The ranking harm is larger.** Under the 1.0 default the nDCG@10 loss is −0.067 to −0.084, about four times nomic's. It is still far smaller than the recall loss (−0.442 for tiny tenants), so recall still overstates the harm. But the harm cannot be called negligible, and its size depends on the model.
+- **Partitions are less accurate.** For medium tenants the partitions' recall is 0.923 and their nDCG loss is −0.029. The unfiltered reference shows why: the shared HNSW reaches 0.92 recall at ef 40 on arctic's vectors even with no filter, against 0.998 on nomic's. The per-partition index, built with the same m = 16 and ef_construction = 64, inherits that weakness. Partitions fix the filtering problem, but their recall then depends on how well the index fits the embeddings.
+
+Under-fill under the 1.0 default is the same for both models when matched run for run: 2-3% of tiny-tenant queries at Zipf s = 1.0 and 22-23% at s = 1.2. It depends on how small the smallest tenants are, not on the embedder. The exploratory 8× memory arm lifts arctic's tiny group to 0.830 recall, but not its small group (0.787), at 121 times exact's median latency.
+
+**Topic-coherent tenants do not help uniformly** (descriptive, 7 tenants). When each collection is its own tenant, the 1.0 default's recall is higher than for Zipf tenants of similar size (0.5-2×) in only three of six comparable tenants, with both embedders. ArguAna, SCIDOCS and FiQA gain up to 0.13. NFCorpus, SciFact and TREC-COVID lose, NFCorpus by 0.15 (nomic) and 0.33 (arctic). The effect of tenant coherence is dataset-specific, so random-slice tenants are not a systematically optimistic or pessimistic stand-in.
 
 ### 4.6 Large tenants (descriptive)
 
-Tenants of at least 10% of the corpus number one or two per run, six (run, tenant) clusters in total. Recall under the 1.0 default is 0.920, and under partitions 0.963. With six clusters these differences cannot be tested. They behave like unfiltered HNSW searches at ef_search 40.
+Tenants of at least 10% of the corpus number one or two per run, six (run, tenant) clusters in total. Recall under the 1.0 default is 0.920, and under partitions 0.963. With six clusters these differences cannot be tested. With arctic the values are 0.866 (partial index) and 0.869 (partition).
 
 ---
 
 ## Threats to validity (draft list)
 
 - **Hardware and load:** one machine, one query at a time, no concurrent writes or updates. Results are latency in the server, not end-to-end.
-- **Tenant composition:** the Zipf tenants are topic-random. This is addressed in part by the dataset-as-tenant split **[pending E12]**.
-- **Embedders:** one embedder so far. A second is **[pending E12]**.
+- **Tenant composition:** the Zipf tenants are topic-random. The dataset-as-tenant split gives mixed, dataset-specific differences (§4.5), but it has only 7 tenants.
+- **Embedders:** two embedders from different families. Both reproduce the main findings, but the size of the ranking harm and the partitions' recall differ between them, so neither should be read as general.
+- **Index settings:** every HNSW index uses m = 16 and ef_construction = 64. Higher values would likely raise the partitions' recall with arctic. We did not tune them, so that the comparison stays at the defaults users get.
 - **Fewer repetitions than planned:** 2 timing repetitions and 10 probes per tenant instead of the pre-registered 3 and 20, for time (D12). This widens the CIs but does not change which strategies are compared.
 - **The τ rule:** mis-specified, as described in §3.4. The fallback selected the same value as the corrected rule would.
 - **Exploratory arms:** the scan-memory and halfvec arms were added after the tuning results and are labelled exploratory throughout.
