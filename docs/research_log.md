@@ -66,6 +66,33 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E17 — 2026-12-24 07:40 IST — Pre-registration: lifecycle query rebuild (lifecycle-v1) and hand-check batch
+
+Written before the full generation run. Only a 12-item smoke test was looked at, to fix the code. It found that the model sometimes reports identical old and new values, so filter F0 was added.
+
+**What.** `python -m ragbench.lifecycle.rebuild_queries --src lifecycle-v0 --out lifecycle-v1` follows the E1 plan:
+- Model: qwen3:8b, thinking off, temperature 0, seed 0, JSON output.
+- Changed items: the model sees the latest passage and the most recent stale version. It classifies the change (fact_update / rewording / formatting / different_passage). For fact updates it writes one natural question, plus the old and new value.
+- Stable items: one natural question answered by the passage.
+- Filters, all of which must pass:
+  - F0: old and new value given and different.
+  - F1: neither value appears in the question.
+  - F2: longest shared word n-gram with the gold under 5.
+  - F3: answered from the gold alone (it contains the new value, or for stable items it is not "not stated").
+  - F4: from the stale passage alone, the answer is the old value or "not stated", and not the new value.
+- The corpus, splits (by article) and stale links are unchanged from v0. Only the queries change.
+
+**Hand-check batch.** 100 passing items, 50 changed and 50 stable, at most one per article and kind where possible (seed 0). A hash-chosen 50 of them go to a second annotator for kappa. Questions per item:
+- Q1: natural and clear.
+- Q2: answered by the current passage.
+- Q3 (changed): the old passage gives the old answer or none.
+- Q4 (changed): a real fact update.
+
+**H0 as in E1.** At least 85% of items pass every applicable question, and Cohen's kappa ≥ 0.6 on the 50-item overlap (per question, pooled). If H0 fails, lifecycle-v1 is reported as a negative result, not used for H1-H3.
+
+**Expected yield (stated before the run).** The v0 spot checks (E1) found only 1 in 4 changed items to be real fact updates. So we expect most changed items to be filtered out, and the changed set may be small. H1-H3 are run only after H0 holds, and only on the test split.
+
+
 ### E16 — 2026-12-24 07:00 IST — Robustness results (E12): second embedder, partial indexes, halfvec, dataset tenants
 
 All runs finished at 05:59 with no crash or restart; the backup was refreshed at 06:00. Analysis: `python -m ragbench.c3_robust` → `results/c3_analysis/robustness/robustness.md`, plus per-group `analysis.md` / `tests.csv` in `results/c3_analysis/{nomic_supp,arctic_zipf,nomic_dataset,arctic_dataset}`. `c3_stats` now takes `--runs/--model/--tenant-mode/--refs/--cluster`; the E11 numbers are reproduced with `--runs` set to the four E11 runs.
