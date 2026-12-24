@@ -67,6 +67,19 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E24 — 2026-12-24 20:40 IST — Result (exploratory): index build settings (E19)
+
+Runs (seed 1, report queries, all done 20:14, no restarts): arctic B s1.0 `20261224-133019`, s1.2 `20261224-145008`; nomic B s1.0 `20261224-175946`; arctic A s1.0 `20261224-190535`, s1.2 `20261224-201403`. Baselines (m16/efc64): arctic E16 `20261223-214133`, `20261224-020715`; nomic E11 `20261222-093508`. Recall is against numpy exact, so it is compared across runs; deltas are paired by tenant (same tenants and queries), 95% tenant-bootstrap CI, all queries (own and cross). Latency only within run.
+
+- **H9 supported for B.** Arctic unfiltered recall@10 at ef 40: 0.927 → 0.985 (B), 0.981/0.977 (A). Partition recall in 1-10%: +0.037 [0.030, 0.043] (s1.0) and +0.040 [0.032, 0.047] (s1.2), to 0.962 and 0.964. nDCG@10 there +0.023 and +0.021. Config A gives about half the gain (+0.023, +0.020): node degree matters, not only construction effort.
+- **But the arctic gap is not closed.** Partitions with B still sit at 0.96 in 1-10% and 0.90-0.93 in ≥10%, below 0.98. A better graph narrows the gap; it does not remove it. The guidance "check partition recall per embedder" stands.
+- **H10 supported.** Strict ef 40 in <0.1%: 0.615 → 0.626 (+0.011 [-0.002, 0.024], s1.0) and 0.536 → 0.543 (s1.2); A +0.022/+0.015. Nomic B goes slightly down (-0.013). The loss for the smallest tenants is structural: a better graph does not help.
+- **New nuance.** For 1-10% tenants the strict-filter loss *is* largely graph quality: strict ef 40 +0.100 (arctic, both s) and +0.054 (nomic) with B. So the strict mode's failure has two parts: structural for tiny tenants, graph quality for medium ones. The planner's 1-10% numbers move with it (it uses the shared index there).
+- **Cost.** Shared HNSW build 305 s → 1009 s with B (3.3×), 776 s with A; size 1.62 → 1.68 GB (+4%). Partition builds 155 s → 505 s. Nomic B 543 → 1419 s.
+- **Latency (within run, p95, arctic B s1.0).** Partition 0.4-1.7 ms in all groups; strict ef 40 93 ms (<0.1%), 74 ms (0.1-1%), 30 ms (1-10%); exact 160 ms in 1-10%. The latency picture is unchanged.
+- **Nomic.** With B, nomic partitions reach 0.996-1.000 below 10%; all nomic conclusions hold.
+- **Paper.** Report as a sensitivity analysis (exploratory) in §4 and Threats; headline settings stay m16/efc64. Analysis script: scratchpad `e19b.py`, to be moved into `ragbench/c3_sensitivity.py`.
+
 ### E23 — 2026-12-24 12:40 IST — Pre-registration: a size-based decision rule, tested on held-out settings
 
 Written before any held-out run exists and before the calibration below is computed. The rule is derived only from runs already analysed (E11, E15, E16); the test runs are new.
