@@ -225,7 +225,7 @@ def stage_quality(arts, out: Path, chunkers=("P", "T800"), model: str = config.E
         fn = CHUNKERS[name]
         ids, art_of, new_txt, assign = [], [], [], {}
         for title, revs in arts.items():
-            new, old = fn(revs[-1].text), fn(revs[-2].text)
+            new, old = fn(revs[-1].text), (fn(revs[-2].text) if len(revs) > 1 else [])
             m = match(new, old)
             for i, c in enumerate(new):
                 ids.append(f"{title}#{i}")
