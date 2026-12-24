@@ -9,6 +9,11 @@ For every strategy (except exact) and size bucket, versus `exact` (and versus th
   - effect size d_z; "matters" flags: |recall diff| >= 0.01, |nDCG diff| >= 0.005
 Latency: median ratio (strategy / exact) per bucket with cluster-bootstrap CI; |median diff| < 1 ms is "negligible".
 Exploratory strategies (prefix x_) are reported but not in the Holm family. Per-run summaries are listed too.
+The >=10% bucket has at most a handful of (run, tenant) clusters; its rows are kept in the family (conservative) but
+labelled descriptive, since an exact sign-flip test cannot go below p = 2/2**k.
+
+Filters (E12): --model, --tenant-mode (manifests without it are Zipf runs), --runs (explicit run names),
+--refs (reference strategies), --cluster query (dataset-as-tenant runs: 7 tenants, query-level bootstrap, descriptive).
 """
 from __future__ import annotations
 
@@ -26,19 +31,27 @@ BUCKETS = ["<0.1%", "0.1-1%", "1-10%", ">=10%"]
 N = 5000
 
 
-def load_runs(root: Path, queries: str) -> list[tuple[str, dict, list[dict]]]:
+def load_runs(root: Path, queries: str, model: str | None = None, tenant_mode: str | None = None,
+              names: list[str] | None = None) -> list[tuple[str, dict, list[dict]]]:
     runs = []
     for man in sorted(root.glob("*/manifest.json")):
         m = json.loads(man.read_text(encoding="utf-8"))
         a = m.get("args", {})
-        if a.get("queries") != queries or a.get("reuse_table"):
+        if names is not None:
+            if man.parent.name not in names:
+                continue
+        elif a.get("queries") != queries or a.get("reuse_table"):
+            continue
+        if model and a.get("model") != model:
+            continue
+        if tenant_mode and (a.get("tenant_mode") or "zipf") != tenant_mode:
             continue
         rows = list(csv.DictReader(open(man.parent / "per_query.csv", encoding="utf-8")))
         runs.append((man.parent.name, a, rows))
     return runs
 
 
-def paired(rows_by_run, strat_a, strat_b, metric, kinds):
+def paired(rows_by_run, strat_a, strat_b, metric, kinds, cluster="tenant"):
     """Aligned per-query values of two strategies. Returns (a, b, cluster ids, buckets)."""
     a, b, cl, bk = [], [], [], []
     for run, rows in rows_by_run.items():
@@ -52,7 +65,7 @@ def paired(rows_by_run, strat_a, strat_b, metric, kinds):
                 continue
             a.append(float(ra[metric]))
             b.append(float(rb[metric]))
-            cl.append(f"{run}/{ra['tenant']}")
+            cl.append(f"{run}/{ra['tenant']}" + (f"/{ra['kind']}/{ra['qid']}" if cluster == "query" else ""))
             bk.append(ra["bucket"])
     return np.array(a), np.array(b), np.array(cl), np.array(bk)
 
@@ -92,24 +105,32 @@ def main(argv=None):
     ap.add_argument("--queries", default="report")
     ap.add_argument("--out", default="")
     ap.add_argument("--boot", type=int, default=N)
+    ap.add_argument("--model", default="")
+    ap.add_argument("--tenant-mode", default="")
+    ap.add_argument("--runs", default="", help="comma list of run folder names (overrides the queries filter)")
+    ap.add_argument("--refs", default="exact,hnsw_strict_ef40")
+    ap.add_argument("--cluster", choices=["tenant", "query"], default="tenant")
     a = ap.parse_args(argv)
     root = config.home() / "results" / "c3"
-    runs = load_runs(root, a.queries)
+    runs = load_runs(root, a.queries, a.model or None, a.tenant_mode or None,
+                     [x for x in a.runs.split(",") if x] or None)
     if not runs:
         raise SystemExit("no runs found")
     rows_by_run = {name: rows for name, _, rows in runs}
     strategies = list(dict.fromkeys(r["strategy"] for _, _, rows in runs for r in rows))
-    out = [f"# C3 analysis ({a.queries} queries; {len(runs)} runs)", "",
+    refs = [r for r in a.refs.split(",") if r and r in strategies]
+    out = [f"# C3 analysis ({a.queries} queries; {len(runs)} runs; model {a.model or 'any'}; "
+           f"tenant mode {a.tenant_mode or 'any'}; clusters = {'(run, tenant)' if a.cluster == 'tenant' else 'query'})", "",
            "Runs: " + "; ".join(f"`{n}` seed {x['seed']} zipf {x['zipf']} tau {x['tau']}" for n, x, _ in runs), ""]
 
     # ---------------- family vs exact (and vs the 1.0 default) ----------------
     tests = []
-    for ref in ("exact", "hnsw_strict_ef40"):
+    for ref in refs:
         for s in strategies:
             if s == ref or s == "exact":
                 continue
             for metric, kinds in (("recall@10", ("own", "probe")), ("ndcg@10", ("own",))):
-                av, bv, cl, bk = paired(rows_by_run, s, ref, metric, kinds)
+                av, bv, cl, bk = paired(rows_by_run, s, ref, metric, kinds, a.cluster)
                 for b in BUCKETS:
                     m = bk == b
                     if m.sum() < 5:
@@ -125,7 +146,7 @@ def main(argv=None):
     for t, adj in zip(fam, metrics.holm([t["p"] for t in fam])):
         t["p_holm"] = adj
     thr = {"recall@10": 0.01, "ndcg@10": 0.005}
-    for ref in ("exact", "hnsw_strict_ef40"):
+    for ref in refs:
         out += [f"## Quality vs `{ref}` (diff = strategy - {ref}; 95% CI by (run, tenant) cluster bootstrap; "
                 f"Holm over {len(fam)} pre-declared tests)", "",
                 "| strategy | metric | bucket | n | clusters | strategy | ref | diff [95% CI] | p Holm | d_z | matters? |",
@@ -134,6 +155,8 @@ def main(argv=None):
             if t["ref"] != ref:
                 continue
             ph = f"{t['p_holm']:.4f}" if "p_holm" in t else f"{t['p']:.4f} (expl.)"
+            if t["bucket"] == ">=10%" or a.cluster == "query":
+                ph += " (descr.)"
             matters = "yes" if abs(t["diff"]) >= thr[t["metric"]] else "no"
             out.append(f"| {t['strategy']} | {t['metric']} | {t['bucket']} | {t['n']} | {t['clusters']} | {t['mean_s']:.3f} | "
                        f"{t['mean_ref']:.3f} | {t['diff']:+.3f} [{t['lo']:+.3f}, {t['hi']:+.3f}] | {ph} | {t['dz']:.2f} | {matters} |")
@@ -153,7 +176,8 @@ def main(argv=None):
                   for r in rows if r["strategy"] == "exact" and r["bucket"] == b and r["kind"] in ("own", "probe")}
             lat = np.array([float(r["latency_ms"]) for _, r in sel])
             exl = np.array([ex.get((run, r["kind"], r["qid"], r["tenant"]), np.nan) for run, r in sel])
-            cl = np.array([f"{run}/{r['tenant']}" for run, r in sel])
+            cl = np.array([f"{run}/{r['tenant']}" + (f"/{r['kind']}/{r['qid']}" if a.cluster == "query" else "")
+                           for run, r in sel])
             ok = ~np.isnan(exl)
             pair = np.stack([lat[ok], exl[ok]], 1)
             ratio = cluster_boot(np.arange(ok.sum()), cl[ok],

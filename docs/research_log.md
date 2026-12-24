@@ -40,9 +40,12 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | K5 | Without deactivation, stale versions outrank the current one in 30-40% of changed queries | lifecycle-v0 re-run: StaleAbove BM25 0.302 [0.239, 0.365], dense 0.401 [0.331, 0.470] | ⚠️ cloze queries, noisy labels |
 | K6 | Soft-deactivation beats recency decay; recency adds nothing on top of deactivation | Latest@1 +0.068 [+0.025, +0.122], Holm p=0.028; recency in active scope −0.009 (n.s.) | ⚠️ same caveat |
 | K7 | Learned lifecycle-aware fusion beats tuned baselines among active documents | — | ⏳ untestable on v0 (ceiling) |
-| K8 | Tenant filtering on shared HNSW loses recall for small tenants; pgvector 1.0's default iterative scan recovers only part of it (0.63 / 0.84 for tenants under 0.1% / 0.1-1%) at 11.5× exact's latency; per-tenant partitions reach ≥0.98 at ≤4.6 ms p95 | E11, `results/c3_analysis/report/analysis.md` (4 held-out runs, tenant-cluster CIs, Holm) | ✅ one embedder, one machine |
+| K8 | Tenant filtering on a forced shared HNSW loses recall for small tenants with both embedders. pgvector 1.0's default iterative scan recovers only part of it: 0.63 / 0.84 (nomic) and 0.56 / 0.72 (arctic) for tenants under 0.1% / 0.1-1%, at 11.5× / 30.7× exact's median latency for the smallest. The planner's own choice is exact for the smallest tenants but loses recall for 0.1-1% tenants (−0.027 nomic, −0.117 arctic). Per-tenant partitions are the fastest (p95 ≤ 4.6 ms) with recall ≥ 0.98 (nomic) / ≥ 0.92 (arctic) below 10% | E11, E16, `results/c3_analysis/{report,arctic_zipf}/analysis.md` | ✅ two embedders, one machine |
 | K9 | Hash-diff incremental re-embedding saves X% embedding cost at ≤Y nDCG change | — | ⏳ |
 | K10 | Cross-encoder reranking does not help on SciFact | MiniLM-L6, depth 50: 0.695 vs RRF 0.734 | ❌ for now: one weak model; the setup must be checked first |
+| K11 | The nDCG@10 drop under the 1.0 default is much smaller than the recall drop (nomic −0.020 vs −0.369; arctic −0.067 vs −0.442 for tenants under 0.1%); the size of the ranking harm depends on the embedder | E11, E16 | ✅ (do not call the harm negligible) |
+| K12 | Partial per-tenant HNSW indexes match partitions on recall (within 0.01 everywhere, both models) at ≤ 1.5× their p95 where an index exists | E16, `robustness.md` H7 | ⚠️ H7 falsified on arctic <0.1% latency (0.94 vs 0.32 ms, no index used there) |
+| K13 | A half-precision exact scan keeps recall 1.000 and cuts exact latency 3-6×; its p95 stays < 10 ms for tenants up to 1% and reaches 100 ms at about 40-55k documents on this laptop | E16 Q3 and crossover | ⚠️ exploratory arm (added after tuning) |
 
 ## Reviewer's hit list
 
@@ -62,6 +65,45 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E16 — 2026-12-24 07:00 IST — Robustness results (E12): second embedder, partial indexes, halfvec, dataset tenants
+
+All runs finished at 05:59 with no crash or restart; the backup was refreshed at 06:00. Analysis: `python -m ragbench.c3_robust` → `results/c3_analysis/robustness/robustness.md`, plus per-group `analysis.md` / `tests.csv` in `results/c3_analysis/{nomic_supp,arctic_zipf,nomic_dataset,arctic_dataset}`. `c3_stats` now takes `--runs/--model/--tenant-mode/--refs/--cluster`; the E11 numbers are reproduced with `--runs` set to the four E11 runs.
+
+**H6 supported. The C3 pattern is not specific to nomic, and with arctic it is worse.** Arctic, 4 held-out Zipf runs:
+
+| | <0.1% | 0.1-1% | 1-10% |
+|---|---|---|---|
+| off ef40 recall (under-fill) | 0.027 (0.999) | 0.086 (0.980) | 0.346 (0.919) |
+| strict ef40 = 1.0 default, recall | 0.558 (nomic 0.631) | 0.721 (nomic 0.842) | 0.790 (nomic 0.912) |
+| strict ef40 nDCG@10 diff vs exact | −0.067 (nomic −0.020) | −0.084 (nomic −0.021) | −0.062 |
+| strict ef40 median latency vs exact | 30.7× | 6.2× | 0.01× |
+| planner default recall | 1.000 | 0.883 (nomic 0.973), nDCG −0.052 | 0.790 |
+| partition recall / nDCG diff | 1.000 / 0 | 0.973 / −0.017 | 0.923 / −0.029 |
+
+- H1, the H2 recall shortfall and H4 all reproduce, each with Holm p at the floor. H3 holds (the nDCG drop is smaller than the recall drop), but the nDCG harm is no longer small: −0.06 to −0.08. **"Recall overstates the harm" stays true in direction, but its size depends on the model.** The K-claim must not say the ranking harm is negligible.
+- Under-fill under strict ef40 is driven by the Zipf exponent, not by the model. Per run it is 0.015-0.028 at s = 1.0 and 0.22-0.23 at s = 1.2, for both models. (A thread message on 23 Dec wrongly compared one arctic run with the nomic pooled value. It has been corrected.)
+- The exploratory 8× memory arm lifts arctic's smallest tenants to 0.830 recall, but not the 0.1-1% bucket (0.787). It costs 121× exact's latency. It stays exploratory.
+- **Partitions are weaker with arctic.** In the 1-10% bucket recall is 0.923 and nDCG −0.029, so the per-partition HNSW at m 16, efc 64, ef 40 is what limits. Unfiltered shared-HNSW recall at ef 40 is 0.917-0.927 for arctic against 0.998 for nomic (dataset run): arctic's vectors are harder for HNSW. The K8 wording "≥0.98" holds for nomic only.
+
+**H7 split.** Partial indexes match partitions on recall within 0.01 in every bucket, for both models (largest gap −0.010, arctic 0.1-1%). Their p95 is within 2× of partitions except arctic <0.1%: 0.94 against 0.32 ms (2.9×). That bucket has no partial index (its tenants are below τ), so the gap is the shared table's B-tree + sort against a seq scan of a tiny partition, a 0.6 ms difference. **By the pre-registered rule H7 is falsified for arctic**, on latency in a bucket where no index is used. Report it so, with the absolute numbers.
+
+**Q3 (exploratory): the halfvec exact scan.** It has recall 1.000 in every bucket and group, and median latency 0.17-0.34× exact on Zipf tenants (0.09-0.23× on dataset tenants). p95 stays under 10 ms for tenants up to 1% (5.8 ms arctic, 9.0 ms nomic). For 1-10% tenants the p95 is 120-146 ms.
+
+**Exact-scan 100 ms crossover (E14).** On each (run, tenant), p95 latency against tenant size:
+- Full-precision exact crosses 100 ms between about 12k and 18k documents, for both models (log-log fit 18-24k).
+- halfvec exact crosses at about 40-55k (fit 73-101k).
+- Singhal reports about 145k vectors for halfvec at 384 dimensions. Our arctic value is 45-55k, at 384 dimensions with 2 parallel workers. The hardware and load differ, so this is a lower figure on a laptop, not a contradiction.
+
+**H8 not supported (descriptive).** Strict ef40 recall on dataset tenants is higher than on Zipf tenants of similar size (0.5-2×) in only 3 of 6 comparable tenants, for both models. ArguAna, SCIDOCS and FiQA are higher (+0.00 to +0.13). NFCorpus is much lower (−0.15 nomic, −0.33 arctic), as are SciFact and TREC-COVID. Topic-coherent tenants do not uniformly help the filtered graph walk; the effect is dataset-specific. With 7 tenants this is descriptive.
+
+**Unfiltered reference (E14).** Recall at ef 40 / 200 is 0.917-0.943 / 0.994-0.995 for arctic and 0.998 / 1.000 for nomic. So for nomic the filtered losses (0.63-0.91) come from filtering, not from the index. For arctic the index itself also loses about 0.07 at ef 40.
+
+**Consequences for the paper.**
+- The second embedder strengthens the main finding.
+- The guideline must name the model-dependence: partitions are best on latency, but their recall depends on the per-partition HNSW settings.
+- Add the halfvec exact scan to the guideline as the exact option for tenants up to about 1% (p95 < 10 ms), in line with Singhal.
+
 
 ### E15 — 2026-12-23 06:50 IST — Observation during supp_nomic run 1: exact search slower than in E11
 
