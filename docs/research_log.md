@@ -42,7 +42,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | K6 | Soft-deactivation beats recency decay; recency adds nothing on top of deactivation | Latest@1 +0.068 [+0.025, +0.122], Holm p=0.028; recency in active scope −0.009 (n.s.) | ⚠️ same caveat |
 | K7 | Learned lifecycle-aware fusion beats tuned baselines among active documents | — | ⏳ untestable on v0 (ceiling) |
 | K8 | Tenant filtering on a forced shared HNSW loses recall for small tenants with both embedders. pgvector 1.0's default iterative scan recovers only part of it: 0.63 / 0.84 (nomic) and 0.56 / 0.72 (arctic) for tenants under 0.1% / 0.1-1%, at 11.5× / 30.7× exact's median latency for the smallest. The planner's own choice is exact for the smallest tenants but loses recall for 0.1-1% tenants (−0.027 nomic, −0.117 arctic). Per-tenant partitions are the fastest (p95 ≤ 4.6 ms) with recall ≥ 0.98 (nomic) / ≥ 0.92 (arctic) below 10% | E11, E16, `results/c3_analysis/{report,arctic_zipf}/analysis.md` | ✅ two embedders, one machine |
-| K9 | Hash-diff incremental re-embedding saves X% embedding cost at ≤Y nDCG change; the chunker's boundary shift decides how much | E20 (pre-registered, queued) | ⏳ |
+| K9 | With the app's 800-token chunker, exact-hash reuse saves only 8% of embeddings; paragraph chunks save 67%. Near-duplicate reuse at θ 0.9 costs ≤ 0.005 nDCG@10 | E20, E26 | ✅ (one corpus, one embedder) |
 | K10 | Cross-encoder reranking does not help on SciFact | MiniLM-L6, depth 50: 0.695 vs RRF 0.734; BEIR's own BM25+MiniLM is 0.688 (E21) | ⏳ setup looks right; bge-reranker-base queued (E21) |
 | K11 | The nDCG@10 drop under the 1.0 default is much smaller than the recall drop (nomic −0.020 vs −0.369; arctic −0.067 vs −0.442 for tenants under 0.1%); the size of the ranking harm depends on the embedder | E11, E16 | ✅ (do not call the harm negligible) |
 | K12 | Partial per-tenant HNSW indexes match partitions on recall (within 0.01 everywhere, both models) at ≤ 1.5× their p95 where an index exists | E16, `robustness.md` H7 | ⚠️ H7 falsified on arctic <0.1% latency (0.94 vs 0.32 ms, no index used there) |
@@ -66,6 +66,17 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E26 — 2026-12-24 22:45 IST — Result: hash-diff incremental re-embedding (E20)
+
+Run `results/reembed/20261224-222742` (report.md force-added). The first two attempts crashed on articles with one or no snapshots (fixed in 386ea23 and the following commit; nothing about the analysis changed). **Deviation:** 1,060 consecutive pairs, not the 1,253 stated in E20, because 3 articles have no cached snapshots and 13 have one; the pre-registration count was wrong, the data are the same cache.
+
+- **H11 supported, strongly.** Exact-hash reuse: T800 (the app's Spring AI chunker) still embeds 0.920 [0.900, 0.938] of chunks; P 0.331 [0.303, 0.361]. Difference 0.59 ≥ 0.20. With fixed 800-token windows, one early edit shifts every later boundary, so hashing saves only 8%. T256 sits between (0.794).
+- **H12 supported.** Near-duplicate reuse at θ = 0.9: P Δ nDCG@10 −0.0017 [−0.0039, +0.0004] (Holm p 0.37), T800 −0.0043 [−0.0085, −0.0006] (Holm p 0.15). Both points within ±0.005, both CIs inside ±0.01. T800's CI excludes zero, so the loss is real but below our "matters" line.
+- **Sanity.** Exact-hash reuse gives Δ = 0.0000 for both chunkers.
+- **Trade-off curve.** T800: θ 0.95 embeds 0.805 at Δ −0.0003; θ 0.9 0.717 at −0.0043; θ 0.7 0.426 at −0.0117 (matters). P: θ 0.9 embeds 0.210 at −0.0017; θ 0.7 0.152 at −0.0108, with the changed-query subset at −0.0199.
+- **Practical reading.** The cheapest change is the chunker, not the reuse threshold: paragraph-aligned chunks with exact hashing (0.33) beat 800-token windows with aggressive near-duplicate reuse (0.43 at θ 0.7, with a real quality loss). Absolute nDCG differs by chunker (P 0.93, T800 0.79) because relevance is defined per chunk; compare chunkers on cost, and reuse rules within a chunker on quality.
+- **Claim limit (R9) unchanged.** We claim the measurement, not the technique. One encyclopaedia, snapshots ~7 months apart, one embedder.
 
 ### E25 — 2026-12-24 20:20 IST — E23 calibration: thresholds fixed before any held-out run
 
