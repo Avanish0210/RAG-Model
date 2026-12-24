@@ -67,7 +67,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
-### E28 — 2026-12-25 05:30 IST — Pre-registration: concurrent reads and writes (reviewer weakness W2)
+### E28 — 2026-12-25 04:40 IST — Pre-registration: concurrent reads and writes (reviewer weakness W2)
 
 Prompted by the reviewer pass (`docs/paper/review_2026-12-25.md`, W2): all C3 latencies are single-client and read-only. Written before any load run; the harness (`ragbench/c3_load.py`) has not been run yet, not even as a smoke test.
 
