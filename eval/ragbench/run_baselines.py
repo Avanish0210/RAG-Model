@@ -98,7 +98,8 @@ def comparisons(per_q: dict, variants: list[str]) -> list[dict]:
         if n.startswith("pg_or_"):
             pairs += [(n, "pg_or"), (n, "bm25")]
         elif n.startswith("rerank_"):
-            pairs += [(n, f"rrf_bm25_{variants[0]}"), (n, f"dense_{variants[0]}")]
+            pairs += [(n, f"rrf_bm25_{variants[0]}"), (n, f"dense_{variants[0]}"), (n, f"convex_cv_bm25_{variants[0]}"),
+                      (n, "bm25")]
         elif n == "bm25_nostem":
             pairs += [(n, "bm25")]
     rows = []
@@ -230,6 +231,7 @@ def run(args) -> Path:
 
     alphas, curves, cv_chosen = {}, {}, {}
     rrf_lists: dict[str, list] = {}
+    cv_lists: dict[str, list] = {}
     for v in variants:
         emb = make_embedder(args.embedder, v, args.model, config.OLLAMA_URL)
         cache = config.subdir("cache", "emb", _slug(ds.name), _slug(emb.model), v)
@@ -260,18 +262,27 @@ def run(args) -> Path:
         if args.cv_folds and len(qids) >= 2 * args.cv_folds:
             per_alpha = alpha_curve_per_query(dense_lists, bm25_lists, qids, ds.qrels)
             assign, cv_chosen[v] = cv_alphas(per_alpha, qids, args.cv_folds, args.seed)
-            runs[f"convex_cv_bm25_{v}"] = retrieval.to_run(
-                qids, [retrieval.convex_fuse(d, s, assign[q], FUSE_DEPTH) for q, d, s in zip(qids, dense_lists, bm25_lists)])
+            cv_lists[v] = [retrieval.convex_fuse(d, s, assign[q], FUSE_DEPTH) for q, d, s in zip(qids, dense_lists, bm25_lists)]
+            runs[f"convex_cv_bm25_{v}"] = retrieval.to_run(qids, cv_lists[v])
 
     if args.rerank:
         from .rerank import make_reranker, rerank_lists
         v0 = variants[0]
-        reranker = make_reranker(args.rerank, batch_size=args.rerank_batch_size, device=args.rerank_device)
         by_id = dict(zip(doc_ids, texts))
-        t_rr = time.time()
-        rr_lists = rerank_lists(reranker, qtexts, rrf_lists[v0], by_id, args.rerank_depth, FUSE_DEPTH)
-        timings["rerank_ms_per_q"] = 1000 * (time.time() - t_rr) / max(len(qids), 1)
-        runs[f"rerank_{_slug(args.rerank)}_{v0}"] = retrieval.to_run(qids, rr_lists)
+        firsts = {"rrf": rrf_lists[v0], "bm25": bm25_lists, "convex_cv": cv_lists.get(v0)}
+        for model_name in [m.strip() for m in args.rerank.split(",") if m.strip()]:
+            reranker = make_reranker(model_name, batch_size=args.rerank_batch_size, device=args.rerank_device)
+            for first in [f.strip() for f in args.rerank_first.split(",") if f.strip()]:
+                if firsts.get(first) is None:
+                    print(f"rerank: first stage {first} not available; skipped")
+                    continue
+                t_rr = time.time()
+                rr_lists = rerank_lists(reranker, qtexts, firsts[first], by_id, args.rerank_depth, FUSE_DEPTH)
+                # the original run name is kept for the RRF first stage so earlier results stay comparable
+                name = f"rerank_{_slug(model_name)}_{v0}" if first == "rrf" else f"rerank_{_slug(model_name)}_{first}_{v0}"
+                timings[f"rerank_ms_per_q_{name}"] = 1000 * (time.time() - t_rr) / max(len(qids), 1)
+                runs[name] = retrieval.to_run(qids, rr_lists)
+            del reranker
 
     per_q, summary = summarize(runs, ds.qrels)
     comps = comparisons(per_q, variants)
@@ -304,7 +315,8 @@ def parse(argv=None):
     ap.add_argument("--pg-ablation", action="store_true", help="with --with-pg: try ts_rank / normalisation variants")
     ap.add_argument("--bm25-nostem", action="store_true", help="also run BM25 without stemming (analyzer ablation)")
     ap.add_argument("--rerank", default="", help="cross-encoder model name (e.g. cross-encoder/ms-marco-MiniLM-L-6-v2)")
-    ap.add_argument("--rerank-depth", type=int, default=50, help="how many RRF candidates to rerank")
+    ap.add_argument("--rerank-depth", type=int, default=50, help="how many first-stage candidates to rerank")
+    ap.add_argument("--rerank-first", default="rrf", help="first stages to rerank, comma-separated: rrf, bm25, convex_cv")
     ap.add_argument("--rerank-batch-size", type=int, default=16, help="cross-encoder inference batch size")
     ap.add_argument("--rerank-device", choices=["cpu", "cuda"], help="device for cross-encoder inference (default: auto)")
     ap.add_argument("--seed", type=int, default=0)

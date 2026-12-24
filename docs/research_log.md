@@ -42,7 +42,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | K7 | Learned lifecycle-aware fusion beats tuned baselines among active documents | — | ⏳ untestable on v0 (ceiling) |
 | K8 | Tenant filtering on a forced shared HNSW loses recall for small tenants with both embedders. pgvector 1.0's default iterative scan recovers only part of it: 0.63 / 0.84 (nomic) and 0.56 / 0.72 (arctic) for tenants under 0.1% / 0.1-1%, at 11.5× / 30.7× exact's median latency for the smallest. The planner's own choice is exact for the smallest tenants but loses recall for 0.1-1% tenants (−0.027 nomic, −0.117 arctic). Per-tenant partitions are the fastest (p95 ≤ 4.6 ms) with recall ≥ 0.98 (nomic) / ≥ 0.92 (arctic) below 10% | E11, E16, `results/c3_analysis/{report,arctic_zipf}/analysis.md` | ✅ two embedders, one machine |
 | K9 | Hash-diff incremental re-embedding saves X% embedding cost at ≤Y nDCG change; the chunker's boundary shift decides how much | E20 (pre-registered, queued) | ⏳ |
-| K10 | Cross-encoder reranking does not help on SciFact | MiniLM-L6, depth 50: 0.695 vs RRF 0.734 | ❌ for now: one weak model; the setup must be checked first |
+| K10 | Cross-encoder reranking does not help on SciFact | MiniLM-L6, depth 50: 0.695 vs RRF 0.734; BEIR's own BM25+MiniLM is 0.688 (E21) | ⏳ setup looks right; bge-reranker-base queued (E21) |
 | K11 | The nDCG@10 drop under the 1.0 default is much smaller than the recall drop (nomic −0.020 vs −0.369; arctic −0.067 vs −0.442 for tenants under 0.1%); the size of the ranking harm depends on the embedder | E11, E16 | ✅ (do not call the harm negligible) |
 | K12 | Partial per-tenant HNSW indexes match partitions on recall (within 0.01 everywhere, both models) at ≤ 1.5× their p95 where an index exists | E16, `robustness.md` H7 | ⚠️ H7 falsified on arctic <0.1% latency (0.94 vs 0.32 ms, no index used there) |
 | K13 | A half-precision exact scan keeps recall 1.000 and cuts exact latency 3-6×; its p95 stays < 10 ms for tenants up to 1% and reaches 100 ms at about 40-55k documents on this laptop | E16 Q3 and crossover | ⚠️ exploratory arm (added after tuning) |
@@ -65,6 +65,14 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E21 — 2026-12-24 12:45 IST — Pre-registration: reranker setup check and a stronger reranker (K10, R10)
+
+- **Already checked (before writing this).** The BEIR paper's BM25+CE row uses the same model we used, cross-encoder/ms-marco-MiniLM-L-6-v2, reranking BM25 top-100 (Thakur et al. 2021, Table 2 and Table 6, read from arXiv 2104.08663v4 p. 7). Its nDCG@10: SciFact 0.688, NFCorpus 0.350, ArguAna 0.311, SCIDOCS 0.166. BM25+CE loses to BM25 on ArguAna in that table. Our earlier K10 number (MiniLM over RRF top-50 on SciFact, 0.695) is in line with 0.688, so the earlier "negative result" looks like a weak model, not a setup bug. Our document text is "title text", as in BEIR.
+- **Runs.** The four BEIR collections, test queries, nomic plain, same code path as the K2 runs, no Postgres retriever. Rerankers: MiniLM-L6 (cached) and BAAI/bge-reranker-base (revision 2cfc18c9, MIT licence, 1.1 GB). First stages: BM25, RRF, tuned convex fusion (out-of-fold alpha). Depth 100 for all (BEIR's setting; the old K10 run used 50). Queued after E20, on the GPU.
+- **H13 (setup).** BM25 top-100 + MiniLM is within ±0.03 of BEIR's BM25+CE on SciFact, NFCorpus and SCIDOCS. ArguAna is reported descriptively, because our BM25 already differs from BEIR's there (0.363 vs 0.315). Falsified, and a setup bug suspected, if any of the three differs by more than 0.03.
+- **H14 (stronger reranker).** bge-reranker-base over convex-fusion top-100 beats convex fusion alone by ≥ 0.01 nDCG@10, significant after Holm (24 tests: 2 models × 3 first stages × 4 collections), on at least 2 of 4 collections. Otherwise K10 stays negative for this application's first stage, and we say so.
+- **Analysis.** `python -m ragbench.rerank_stats --runs ...` (paired query bootstrap CIs, paired bootstrap p, Holm, d_z, "matters" = 0.01).
 
 ### E20 — 2026-12-24 12:30 IST — Pre-registration: hash-diff incremental re-embedding (K9, R9)
 
