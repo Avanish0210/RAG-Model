@@ -52,7 +52,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | # | Likely objection | Our answer / the experiment that answers it | State |
 |---|---|---|---|
 | R1 | "The lifecycle benchmark duplicates HoH/FRESCO." | Lifecycle demoted to a supporting finding (D6). Cite them as lineage. Our angle is the local app with no version linkage + soft-deactivation | Open: needs related-work text |
-| R2 | "Synthetic cloze queries favour BM25; labels are noisy." | Query rebuild with LLM + automatic filters + 100-item human check with kappa (plan in E1) | Open |
+| R2 | "Synthetic cloze queries favour BM25; labels are noisy." | Query rebuild with LLM + automatic filters + 100-item human check with kappa (plan in E1) | v1 failed an AI pre-check (59/100) and stricter filters leave 16 changed test items (E22); proposed: demote lifecycle, report as limitation |
 | R3 | "Filtered ANN is already studied (Curator, arXiv 2602.11443, Filtered-DiskANN, ACORN)." | Our study is tenant-specific (Zipf sizes), on pgvector 1.0 defaults, and measures task quality (nDCG), not only ANN recall. Partial indexes and partitions are covered; 2602.11443 does not cover iterative scan, tenants, or partitions | Open: E2. **Add (2026-12-23):** Singhal 2026 (zenodo 10.5281/zenodo.24286318) compares shared HNSW, iterative scan, list partitioning and halfvec exact scan in pgvector 0.8.0 on synthetic vectors, recall only. Also Ushno 2026 (zenodo 10.5281/zenodo.24282172, abstract only), Lu et al. 2026 (PACMMOD, 10.1145/3802011) and HoneyBee (Zhong et al. 2026, PACMMOD, 10.1145/3786625). Our differences: real embeddings with relevance labels (nDCG), a Zipf mix of 200 tenants, pgvector 1.0, the planner's own choice, partial indexes, raised scan limits, and statistical tests |
 | R4 | "43k documents is too small for ANN conclusions." | Scale L, about 0.8M docs (D9) | Needs approval |
 | R5 | "Synthetic tenants are not real tenants." | Three Zipf exponents and 3 seeds. State as a limitation. Also report dataset-as-tenant (a natural domain split) | Planned |
@@ -65,6 +65,28 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E22 — 2026-12-24 13:10 IST — lifecycle-v1 fails an AI pre-check; stricter filters leave too few changed items
+
+**What came back.** The two hand-check files returned on 24 Dec (names ending "_claude", returned within minutes) were filled in by an AI, not by people. **They are not human annotation and are not used for H0.** They are recorded here as an AI pre-check only.
+
+**AI pre-check of the 100 v1 items** (scored by the coordinator; re-scored here from the 100-item file with the same result):
+- Items passing every applicable question: **59 / 100** (stable 39 / 50, changed 20 / 50), against the pre-registered 85%.
+- "n" answers: Q1 (natural, names its subject) 19, Q2 (answered by current passage) 7, Q3 (old passage gives old or no answer) 8, Q4 (real fact update) 24.
+- Main failure modes: changed items where the old passage is silent and information was added (no fact changed); extra precision (52% → 52.2%), spelled-out names, date formats, added detail; questions that do not name their subject ("which election?").
+- Agreement between the two AI-filled files: 0.92, item-level kappa 0.84. This is not human agreement and says nothing about H0.
+- **Reading:** an AI judge would already fail v1 against the 85% rule. v1 is not sent for human annotation in its current form.
+
+**Stricter deterministic filters** (`eval/ragbench/lifecycle/tighten.py`, no new LLM calls; rules written after looking at the 100 AI-checked items, which are therefore development data and are excluded from any new sample):
+- S1: the question names its subject (a distinctive word of the article title).
+- S2 (changed): the old passage states a value (the stale-only answer is not "not stated" and is not the new value).
+- S3 (changed): a real change: the old value is not "not mentioned", neither value contains the other, the numbers differ, and it is not a precision-only change.
+
+**Result on all 1,032 candidates:** 49 changed and 238 stable items survive. Test split: **16 changed**, 54 stable (dev 6 / 29, train 27 / 155). The new rules drop S1 153, S2 33, S3 26.
+- Check against the AI pre-check on the 100 development items: of the changed items the rules keep, 10 of 19 pass the AI pre-check (53%). Stable: 29 of 36 (81%). The rules also drop 10 changed and 10 stable items that the AI pre-check passed. So even the stricter set would likely miss the 85% target on changed items.
+- Upper bound without any filter error: if 40% of the 160 v1 changed items are good (the AI pre-check rate), about 64 good changed items exist, about 21 in test.
+
+**Decision proposed (not yet taken):** 16-21 changed test items cannot support H1-H3 (a StaleAbove CI over 16 queries from a handful of articles is too wide to exclude 0.10). Recommend **not** asking anyone to annotate, and demoting the lifecycle part to: (a) the v0 result with its stated caveats (E1, K5, K6), and (b) a short negative finding: of 586 passages that changed between Wikipedia snapshots, an LLM judged only 418 to be fact updates and an AI pre-check accepted 40% of the generated changed items, so fewer than about a fifth of revision-level changes yield a usable "what is the current value" question. The alternative, more articles and snapshots to grow the changed set, costs days of GPU and annotation time for a supporting section. No hand-check sheet for v2 has been generated; the code can write one (blind: no model guesses) if the decision goes the other way.
 
 ### E21 — 2026-12-24 12:45 IST — Pre-registration: reranker setup check and a stronger reranker (K10, R10)
 
