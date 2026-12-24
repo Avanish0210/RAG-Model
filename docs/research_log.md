@@ -67,6 +67,18 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E28 — 2026-12-25 05:30 IST — Pre-registration: concurrent reads and writes (reviewer weakness W2)
+
+Prompted by the reviewer pass (`docs/paper/review_2026-12-25.md`, W2): all C3 latencies are single-client and read-only. Written before any load run; the harness (`ragbench/c3_load.py`) has not been run yet, not even as a smoke test.
+
+- **Setup.** Runs on the tables the last held-out run (E23 H-b, nomic, seed 4, s 1.0, no Quora) leaves in schema c3: shared table with HNSW and halfvec column, LIST partitions, partial indexes; tau 1000, m 16, efc 64. pgbench 17.12 runs inside the container (no port relay). Read transactions: look up one held-out own-tenant query vector by number, then run the C3 SQL of the strategy with that vector as a literal. Up to 200 queries per size group, one pgbench script per group, equal weights.
+- **Grid.** Strategies exact, x_exact_halfvec, planner_default, hnsw_strict_ef40 (forced), partition_default, partial_default × read clients {1, 4, 8, 16} × background inserts {0, 50 per second, 2 clients, into the strategy's own table}. 10 s warm-up, 60 s measured per cell. Inserted rows are deleted and the table vacuumed after each write cell.
+- **Measures.** Per group: p50 and p95 latency of the read transaction (the vector lookup is included; it is also reported alone), completed reads per second overall, inserts completed.
+- **H16 (ordering holds under load).** For each size group, any pair of strategies whose p95 differs by ≥ 2× at 1 client keeps the same order at 16 clients. Falsified by any such swap.
+- **H17 (writes).** With 50 inserts per second, partition and partial-index read p95 at 8 clients rises by less than 25% in every group below 10%. Falsified if it rises by ≥ 50% in any of them.
+- **Descriptive.** Saturation throughput per strategy; the planner's plan mix is not recorded under load (it was in C3).
+- **Claim limit.** One laptop, 16 vCPUs for the container, the same server settings as C3. Exploratory beyond H16/H17.
+
 ### E27 — 2026-12-25 04:35 IST — Result: reranker check (E21)
 
 Runs: scifact `20261224-211139`, nfcorpus `20261224-220337`, arguana `20261225-022449`, scidocs `20261225-043007` (depth 100, cuda, batch 32). Analysis `results/rerank_analysis/rerank_stats.md` (force-added).
