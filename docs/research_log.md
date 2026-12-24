@@ -67,6 +67,20 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E23 — 2026-12-24 12:40 IST — Pre-registration: a size-based decision rule, tested on held-out settings
+
+Written before any held-out run exists and before the calibration below is computed. The rule is derived only from runs already analysed (E11, E15, E16); the test runs are new.
+
+- **Rule.** For a latency budget B on server p95 (main B = 50 ms; also 20 and 100 ms reported), per tenant of N documents:
+  N < N_exact(B) → exact scan; N_exact(B) ≤ N < N_half(B) → half-precision exact scan; N ≥ N_half(B) → per-tenant HNSW (partition).
+- **Calibration (from E11/E15/E16 only).** Fit log p95 against log N per (run, tenant) for exact and halfvec exact, pooled over the nomic report runs (E11 exact, E15 halfvec); N_exact(B) and N_half(B) are where the fitted line reaches B. Thresholds are written into the log before any held-out run starts.
+- **Held-out settings (new runs, nomic):** H-a: seed 3, Zipf s = 1.1, all 7 collections. H-b: seed 4, Zipf s = 1.0, the 6 collections without Quora (about 272k documents, so the same shares mean different absolute sizes). Strategies: exact, x_exact_halfvec, partition_default, partial_default, planner_default, hnsw_strict_ef40; tau 1000, 2 reps, 10 probes; queued after E20/E21.
+- **Competitors.** (1) Singhal's ladder as we read it: half-precision exact scan up to 145,000 vectors, partitions above. (2) The pgvector 1.0 planner default. (3) Partitions for every tenant. (4) Exact scan for every tenant. (5) A per-tenant oracle (best strategy meeting both constraints; upper bound only).
+- **Success per tenant.** Tenant mean recall@10 ≥ 0.98 against exact and p95 ≤ B. Also reported: mean nDCG@10 change vs exact, query-weighted shares.
+- **H15.** At B = 50 ms the rule meets both constraints for ≥ 95% of held-out tenants in each held-out run, and for no fewer tenants than any non-oracle competitor. Falsified if it is below 90% in either run, or if any non-oracle competitor beats it by ≥ 2 percentage points.
+- **Positioning.** The rule is Singhal's ladder with thresholds measured on the target machine instead of fixed. The test says whether measuring them matters (it should where tenants of roughly N_half to 145k documents exist).
+- **Second embedder.** Not tested here: arctic partitions miss 0.98 recall in the 1-10% group at m=16 (E16); E19 decides whether build settings fix that, and the rule is restated after E19 if so.
+
 ### E22 — 2026-12-24 13:10 IST — lifecycle-v1 fails an AI pre-check; stricter filters leave too few changed items
 
 **What came back.** The two hand-check files returned on 24 Dec (names ending "_claude", returned within minutes) were filled in by an AI, not by people. **They are not human annotation and are not used for H0.** They are recorded here as an AI pre-check only.
