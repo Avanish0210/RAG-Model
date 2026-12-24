@@ -30,7 +30,9 @@ Without deactivation, a stale version outranks the current one for 30% (BM25) to
 
 These results carry two caveats, which is why we keep them as a supporting finding. The v0 queries are cloze-style and lexically leaky: in half of the changed queries the current passage covers the query's words strictly better than every stale one. And the active-version scores are at ceiling (BM25 nDCG@10 0.99), so v0 cannot say whether any method beats BM25 among active documents.
 
-We therefore rebuilt the queries (lifecycle-v1, E17, E18). A local LLM (qwen3:8b) classified each change and wrote one natural question per fact update, and five automatic filters removed questions that leak the answer, overlap the gold passage lexically, or cannot be answered from it. Of 1,032 items, 499 passed: 339 of 446 stable items and only 160 of 586 changed ones. The model judged 167 "changed" items to be rewordings or formatting edits rather than changes of fact. That alone shows that version churn in an encyclopaedia overstates how often facts change. **[TODO: H0 human check (100 items, two annotators, kappa) is with the authors. If H0 passes, report H1-H3 on the v1 test split here (53 changed, 81 stable test items, so wide CIs). If it fails, report v1 as a negative result and keep only the v0 findings above, with their caveats.]**
+We tried to rebuild the queries to remove both problems (lifecycle-v1, E17, E18, E22). A local LLM (qwen3:8b) classified each change between an old and the current passage and wrote one natural question per fact update, and automatic filters removed questions that leaked the answer, copied the gold passage, or could not be answered from it. Of 586 changed passages, the model labelled 418 as fact updates and 160 yielded a question that passed the filters. An automatic pre-check of a 100-item sample, done with an AI model and not by people, accepted only 20 of 50 changed items: many "updates" were added detail, extra precision or format changes, and some questions did not name their subject. Stricter filters left 49 changed items, 16 of them in the test split, too few to test whether the rebuilt queries change the conclusions above. We therefore did not carry out the pre-registered human check (100 items, two annotators, kappa), and we report no results on the rebuilt queries.
+
+The attempt gives one negative finding, with a strong caveat. By this pipeline, only about a tenth of the passages that changed between Wikipedia snapshots (roughly 64 of 586, if the pre-check acceptance rate holds for all 160 candidates) yield a usable question of the form "what is the current value of X". This figure rests entirely on model output and automatic filters, with no human validation. It suggests that revision-based benchmarks of outdated information need careful filtering of what counts as a change of fact.
 
 ---
 
@@ -65,7 +67,7 @@ This agrees with Singhal's ladder (exact, then half precision, then partitioning
 - **The τ rule.** Mis-specified, as described in Section 3.4. The fallback selected the same value as the corrected rule would.
 - **Exploratory arms.** The scan-memory, half-precision and index-settings arms were added after earlier results were seen and are labelled exploratory throughout.
 - **nDCG ceiling.** Exact search reaches nDCG@10 = 0.965 in the smallest group, which limits how much ranking quality can be lost there.
-- **Lifecycle study.** Built from one encyclopaedia's revisions, with LLM-generated questions checked by hand on a sample of 100 (Section 5.2).
+- **Lifecycle study.** Built from one encyclopaedia's revisions with cloze-style queries that are lexically leaky and at ceiling among active versions. The rebuilt queries were not validated by people, and the pre-registered human check was not carried out because too few changed items survived (Section 5.2).
 
 ---
 
