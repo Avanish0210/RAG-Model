@@ -48,7 +48,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | K12 | Partial per-tenant HNSW indexes match partitions on recall (within 0.01 everywhere, both models) at ≤ 1.5× their p95 where an index exists | E16, `robustness.md` H7 | ⚠️ H7 falsified on arctic <0.1% latency (0.94 vs 0.32 ms, no index used there) |
 | K13 | A half-precision exact scan keeps recall 1.000 and cuts exact latency 3-6×; its p95 stays < 10 ms for tenants up to 1% and reaches 100 ms at about 40-55k documents on this laptop | E16 Q3 and crossover | ⚠️ exploratory arm (added after tuning) |
 | K14 | On two held-out runs, size-aware choices and partitions-for-all serve 94-100% of tenants (recall ≥ 0.98, p95 ≤ B); the planner default serves 79-86%; a log-log fitted threshold rule does not beat Singhal's fixed ladder | E29, `decision_rule.md` | ✅ (H15 falsified; 2 runs, 1 embedder) |
-| K15 | Strategy latency rankings hold up to 16 concurrent clients (44/44 pairs); partial indexes saturate at about half the throughput of partitions | E30, `load_stats.md` | ✅ read-only; one laptop. Write effect: withdrawn (E32), pending E32 |
+| K15 | Strategy latency rankings hold up to 16 concurrent clients (44/44 pairs); 50 corpus-row inserts/s raise read p95 by ≤ 2% for partitions and partial indexes and 3-13% for strategies on the shared table; partial indexes saturate at about half the throughput of partitions | E30 (read-only cells), E33 | ✅ trickle writes only; one laptop; first write runs withdrawn (E32) |
 
 ## Reviewer's hit list
 
@@ -68,6 +68,16 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E33 — 2026-12-25 11:32 IST — Result: write effect with corpus-row inserts (E32, H20, H21)
+
+Run `results/c3_load/20261225-104650` (10:47-11:31, 36 cells in seeded random order, `write_source: docs`, no failures); analysis `c3_load_stats --e31` relabelled to `e32_stats.md` (force-added). Ratios are read p95 with 50 inserts/s over without, 8 clients, pooled over 3 repetitions, 95% block-bootstrap CI.
+
+- **H20 supported.** Partitions 1.00-1.01, partial indexes 1.01-1.02 in every group below 10% (largest upper CI bound 1.03).
+- **H21 supported.** No shared-index group improves with writes once the inserts are ordinary corpus rows. The E31 speed-up was caused by the query-copy inserts, as diagnosed in E32.
+- **Writes cost the shared table more.** Shared-index strategies: planner 1.03-1.10, strict ef 40 1.07-1.12 (1-10%: 1.12 [1.07, 1.23]); exact scans of the shared table 1.03-1.13, halfvec 1.04-1.11. Partitions and partial indexes are the least affected (≤ 1.04, ≥10% partial included). All effects are small at this write rate (≤ 13%) and do not change any strategy ranking.
+- **Run-to-run variation in the planner.** Planner p95 in 1-10% without writes was 91 ms here and 50 ms in E31 on the same tables, so its plan mix varies between runs; within-run ratios are the comparison to trust.
+- **Paper.** §6 TODO replaced; K15 updated. E30/E31 write numbers stay withdrawn and are mentioned only as a corrected flaw in the log.
 
 ### E32 — 2026-12-25 10:46 IST — E31 result, a flaw in the write workload, and pre-registration of the corrected run
 
