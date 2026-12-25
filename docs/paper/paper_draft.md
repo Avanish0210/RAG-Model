@@ -1,6 +1,6 @@
 # Tenant Filtering in pgvector 1.0: Recall, Ranking Quality and Latency across Skewed Tenant Sizes
 
-**Avanish Pratap Singh**¹ and **S. Devaraju**¹ **[TODO: confirm supervisor's name spelling, "Devaraju"]**
+**Avanish Pratap Singh**¹ and **S. Devaraju**¹
 
 ¹ School of Computing Science Engineering and Artificial Intelligence (SCAI), VIT Bhopal University, Bhopal, Madhya Pradesh, India
 Emails: avanish.23mim10017@vitbhopal.ac.in (corresponding author), pc.mim@vitbhopal.ac.in
@@ -343,7 +343,7 @@ When tenants of very different sizes share one pgvector table, the pgvector 1.0 
 
 ## Data and code availability
 
-The harness is in `eval/ragbench`. For C3 it comprises `c3.py`, `c3_pipeline.py`, `c3_stats.py`, `c3_robust.py`, `c3_own.py`, `c3_load.py`, `c3_load_stats.py`, `decision_rule.py`, `c3_figures.py` and `tenants.py`. For every run we release the per-query CSVs and a manifest recording the commit, model digests, container image digest and server settings. The release package is built by `ragbench/release.py`, which also scans it for secrets and personal data. BEIR collections are not redistributed; the scripts download them from their original sources under their own licences. Derived Wikipedia text (lifecycle study) is CC BY-SA 4.0. **[Author decision before submission: archive (e.g. Zenodo DOI) and code licence.]**
+The harness is in `eval/ragbench`. For C3 it comprises `c3.py`, `c3_pipeline.py`, `c3_stats.py`, `c3_robust.py`, `c3_own.py`, `c3_load.py`, `c3_load_stats.py`, `decision_rule.py`, `c3_figures.py` and `tenants.py`. For every run we release the per-query CSVs and a manifest recording the commit, model digests, container image digest and server settings. The release package is built by `ragbench/release.py`, which also scans it for secrets and personal data. BEIR collections are not redistributed; the scripts download them from their original sources under their own licences. Derived Wikipedia text (lifecycle study) is CC BY-SA 4.0. The data and code will be archived on Zenodo with a DOI before submission. **[TODO: Zenodo DOI. Code licence: author decision pending, none added yet.]**
 
 ## References
 

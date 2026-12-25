@@ -1,6 +1,6 @@
 # Tenant Filtering in pgvector 1.0: Recall, Ranking Quality and Latency across Skewed Tenant Sizes
 
-**Avanish Pratap Singh**¹ and **S. Devaraju**¹ **[TODO: confirm supervisor's name spelling, "Devaraju"]**
+**Avanish Pratap Singh**¹ and **S. Devaraju**¹
 
 ¹ School of Computing Science Engineering and Artificial Intelligence (SCAI), VIT Bhopal University, Bhopal, Madhya Pradesh, India
 Emails: avanish.23mim10017@vitbhopal.ac.in (corresponding author), pc.mim@vitbhopal.ac.in
