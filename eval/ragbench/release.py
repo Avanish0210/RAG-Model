@@ -88,7 +88,12 @@ def main(argv=None):
     a = ap.parse_args(argv)
     out = Path(a.out).resolve()
     if out.exists():
-        shutil.rmtree(out)
+        # OneDrive may mark synced folders read-only; clear the flag and retry.
+        def _clear_ro(func, path, _exc):
+            import os, stat
+            os.chmod(path, stat.S_IWRITE)
+            func(path)
+        shutil.rmtree(out, onexc=_clear_ro)
     out.mkdir(parents=True)
     copy_tree(EVAL / "ragbench", out / "ragbench")
     copy_tree(EVAL / "tests", out / "tests")
