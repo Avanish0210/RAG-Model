@@ -48,7 +48,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | K12 | Partial per-tenant HNSW indexes match partitions on recall (within 0.01 everywhere, both models) at ≤ 1.5× their p95 where an index exists | E16, `robustness.md` H7 | ⚠️ H7 falsified on arctic <0.1% latency (0.94 vs 0.32 ms, no index used there) |
 | K13 | A half-precision exact scan keeps recall 1.000 and cuts exact latency 3-6×; its p95 stays < 10 ms for tenants up to 1% and reaches 100 ms at about 40-55k documents on this laptop | E16 Q3 and crossover | ⚠️ exploratory arm (added after tuning) |
 | K14 | On two held-out runs, size-aware choices and partitions-for-all serve 94-100% of tenants (recall ≥ 0.98, p95 ≤ B); the planner default serves 79-86%; a log-log fitted threshold rule does not beat Singhal's fixed ladder | E29, `decision_rule.md` | ✅ (H15 falsified; 2 runs, 1 embedder) |
-| K15 | Strategy latency rankings hold up to 16 concurrent clients (44/44 pairs); 50 inserts/s change partition and partial-index read p95 by < 5%; partial indexes saturate at about half the throughput of partitions | E30, `load_stats.md` | ⚠️ write effect confounded with fixed cell order; trickle writes only; one laptop |
+| K15 | Strategy latency rankings hold up to 16 concurrent clients (44/44 pairs); partial indexes saturate at about half the throughput of partitions | E30, `load_stats.md` | ✅ read-only; one laptop. Write effect: withdrawn (E32), pending E32 |
 
 ## Reviewer's hit list
 
@@ -68,6 +68,20 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E32 — 2026-12-25 10:46 IST — E31 result, a flaw in the write workload, and pre-registration of the corrected run
+
+**E31 result** (run `results/c3_load/20261225-095715`, 09:57-10:43, 36 cells, no failures; `e31_stats.md` force-added). With randomized order and 3 repetitions at 8 clients: partitions 0.99-1.02 and partial indexes 1.00-1.08 p95 ratio with/without writes (H18 supported as computed). But the shared-index speed-up persists: planner 0.75 [0.72, 0.78] (0.1-1%), 0.87, 0.93; strict 0.78 [0.72, 0.86] (1-10%), 0.92. **H19 falsified**: order was not the cause.
+
+**Cause found at analysis (a design flaw in E28's write script).** The writer inserted copies of the *held-out query vectors* into the query's own tenant (`write_sql` selected `qv` from `cq`). With about 3,000 inserts per cell over at most 800 queries, most queries soon have exact copies of themselves in their tenant, so HNSW and iterative scans meet matching rows immediately and stop early. This makes reads faster and biases every write-cell latency, including partitions and partial indexes (in an unknown direction). **The write results of E30 (H17) and E31 (H18, H19) are withdrawn.** H16 is unaffected: it uses read-only cells. The paper's write sentences are removed until E32.
+
+**E32 pre-registration (before any E32 cell runs; plumbing smoke `20261225-104454-smoke` checked only that it runs).**
+- **Fix.** `c3_load --write-source docs`: inserts copy a random row from `cw`, a fixed sample of 20,000 corpus rows (vector and tenant; 200 tenants represented), not query vectors. Inserted rows are still deleted and the table vacuumed after each write cell.
+- **Design.** As E31: 6 strategies × {0, 50 inserts/s} × 3 repetitions at 8 clients, seeded random order (seed 32), 10 s warm-up + 60 s.
+- **H20.** Partition and partial-index p95 ratio (writes / none, pooled over repetitions) below 1.25 in every group below 10%; falsified if ≥ 1.5 in any.
+- **H21.** No planner_default or hnsw_strict_ef40 group has a ratio whose 95% CI lies entirely below 1. Falsified if any does.
+- **Exploratory.** Write cost on the shared-index strategies (we expect ratios ≥ 1 there, from HNSW insert work and lock contention).
+- **Limit.** Inserted rows duplicate existing corpus vectors (distance 0 to one existing row each), about 1% of the table per cell; trickle writes only.
 
 ### E31 — 2026-12-25 09:57 IST — Pre-registration: write effect with randomized cell order (fixes the E30 confound)
 

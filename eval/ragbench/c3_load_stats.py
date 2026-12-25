@@ -32,9 +32,49 @@ def p95_boot(lat, sec, rng, n=2000):
     return est, bs
 
 
+def e31(d, rng, reps=3):
+    """Write effect at 8 clients with randomized order and repetitions (H18, H19)."""
+    L = ["# E31 analysis (H18, H19): write effect, randomized order", "",
+         f"Run `{d.name}`. Ratio of read p95 with 50 inserts/s to without, 8 clients, pooled over {reps} repetitions; "
+         "95% CI from a 1-second block bootstrap within each cell (blocks resampled per cell, then pooled).", "",
+         "| strategy | group | p95 no writes | p95 writes | ratio [95% CI] | per-rep ratios |", "|---|---|---|---|---|---|"]
+    h18 = []; h19 = []
+    for s in STRATS:
+        cells = {w: [] for w in (0, 50)}
+        for w in (0, 50):
+            for r in range(reps):
+                with gzip.open(d / f"{s}_w{w}_c8_r{r}.csv.gz", "rt") as f:
+                    rows = list(csv.DictReader(f))
+                by = defaultdict(lambda: ([], []))
+                for x in rows:
+                    by[x["bucket"]][0].append(int(x["us"]) / 1000.0); by[x["bucket"]][1].append(int(x["epoch"]))
+                cells[w].append({b: (np.array(l), np.array(t)) for b, (l, t) in by.items()})
+        for b in BUCKETS:
+            def pooled(w):
+                return np.concatenate([c[b][0] for c in cells[w]])
+            def boot(w, n=1000):
+                blocks = [[c[b][0][c[b][1] == u] for u in np.unique(c[b][1])] for c in cells[w]]
+                out = np.empty(n)
+                for i in range(n):
+                    out[i] = np.percentile(np.concatenate([bl[j] for bl in blocks for j in rng.integers(0, len(bl), len(bl))]), 95)
+                return out
+            e0, e1 = np.percentile(pooled(0), 95), np.percentile(pooled(50), 95)
+            ratio = e1 / e0; ci = np.percentile(boot(50) / boot(0), [2.5, 97.5])
+            per = [np.percentile(cells[50][r][b][0], 95) / np.percentile(cells[0][r][b][0], 95) for r in range(reps)]
+            L.append(f"| {s} | {b} | {e0:.2f} | {e1:.2f} | {ratio:.2f} [{ci[0]:.2f}, {ci[1]:.2f}] | {', '.join(f'{x:.2f}' for x in per)} |")
+            if s in ("partition_default", "partial_default") and b != ">=10%": h18.append(ratio)
+            if s in ("planner_default", "hnsw_strict_ef40"): h19.append(ci[1] < 1)
+    m = max(h18)
+    L += ["", f"H18: largest partition/partial ratio below 10% = {m:.2f} -> " + ("supported" if m < 1.25 else "falsified" if m >= 1.5 else "neither"),
+          f"H19: shared-index groups with CI entirely below 1 = {sum(h19)} -> " + ("supported" if not any(h19) else "falsified"), ""]
+    (d / "e31_stats.md").write_text("\n".join(L) + "\n", encoding="utf-8"); print("\n".join(L))
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--run", required=True); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--run", required=True); ap.add_argument("--e31", action="store_true"); a = ap.parse_args()
     d = ROOT / a.run; rng = np.random.default_rng(0)
+    if a.e31:
+        return e31(d, rng)
     cache = {}
     def get(s, w, c):
         if (s, w, c) not in cache:

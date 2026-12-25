@@ -62,13 +62,23 @@ def read_sql(form: str, schema: str) -> str:
     return f"SELECT id, emb <=> {q} FROM {schema}.docs WHERE tenant = :t ORDER BY emb <=> {q} LIMIT {K};"
 
 
-def write_sql(form: str, schema: str, n: int) -> str:
+WRITE_SAMPLE = 20000
+
+
+def write_sql(form: str, schema: str, n: int, source: str = "docs") -> str:
+    """source 'docs' (E32 on): copy a random sampled corpus row (its vector and tenant) from cw.
+    source 'queries' (E28, E31): copy a held-out query vector into the query's tenant. This makes the
+    inserted rows exact neighbours of later reads, so it biases read latency; kept only to reproduce E28/E31."""
     table = {"partition": "docs_p", "partial": "docs_pi"}.get(form, "docs")
-    cols, sel = "id, tenant, emb", "'w_' || md5(random()::text), tenant, qv::vector"
-    if table == "docs":
-        cols += ", emb_h"
-        sel += ", qv::halfvec"
-    return f"\\set i random(1, {n})\nINSERT INTO {schema}.{table} ({cols}) SELECT {sel} FROM {schema}.cq WHERE i = :i;\n"
+    if source == "queries":
+        cols, sel, src, hi = "id, tenant, emb", "'w_' || md5(random()::text), tenant, qv::vector", "cq", n
+        if table == "docs":
+            cols += ", emb_h"; sel += ", qv::halfvec"
+    else:
+        cols, sel, src, hi = "id, tenant, emb", "'w_' || md5(random()::text), tenant, emb", "cw", WRITE_SAMPLE
+        if table == "docs":
+            cols += ", emb_h"; sel += ", emb::halfvec"
+    return f"\\set i random(1, {hi})\nINSERT INTO {schema}.{table} ({cols}) SELECT {sel} FROM {schema}.{src} WHERE i = :i;\n"
 
 
 def load_queries(schema: str, run_dir: Path, per_bucket: int, seed: int) -> dict[str, tuple[int, int]]:
@@ -108,7 +118,7 @@ def pgoptions(settings: dict) -> str:
 
 
 def run_cell(tag: str, strat: str, schema: str, ranges: dict, clients: int, rate: int, n: int,
-             duration: int, warmup: int) -> pd.DataFrame:
+             duration: int, warmup: int, source: str = "docs") -> pd.DataFrame:
     settings, form = STRATEGIES[strat]
     env = {"PGOPTIONS": pgoptions({**settings, **(FORCE_INDEX if form == "index" else {})})}
     d = f"/tmp/c3load/{tag}"
@@ -120,7 +130,7 @@ def run_cell(tag: str, strat: str, schema: str, ranges: dict, clients: int, rate
     dexec(["sh", "-c", f"rm -rf {d} && mkdir -p {d}"])
     for _, path, s in files:
         dexec(["sh", "-c", f"cat > {path}"], stdin=s)
-    dexec(["sh", "-c", f"cat > {d}/w.sql"], stdin=write_sql(form, schema, n))
+    dexec(["sh", "-c", f"cat > {d}/w.sql"], stdin=write_sql(form, schema, n, source))
     fargs = sum((["-f", f"{p}@1"] for _, p, _ in files), [])
     base = ["pgbench", "-n", "-U", "postgres", "-d", DB, "-c", str(clients), "-j", str(min(clients, 8))]
     if warmup:
@@ -187,6 +197,8 @@ def main(argv=None):
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--reps", type=int, default=1, help="repeat every cell; tags get _r<k> when > 1")
     ap.add_argument("--shuffle", action="store_true", help="run cells in a seeded random order (E31)")
+    ap.add_argument("--write-source", choices=["docs", "queries"], default="docs",
+                    help="docs: copy sampled corpus rows (E32 on); queries: copy query vectors (E28/E31, biased)")
     a = ap.parse_args(argv)
     if a.smoke:
         a.strategies, a.clients, a.write_rates, a.duration, a.warmup, a.per_bucket = \
@@ -197,6 +209,10 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     ranges = load_queries(a.schema, run_dir, a.per_bucket, a.seed)
     n = max(hi for _, hi in ranges.values())
+    if a.write_source == "docs":
+        psql(f"DROP TABLE IF EXISTS {a.schema}.cw; CREATE TABLE {a.schema}.cw AS SELECT row_number() OVER () AS i, tenant, emb "
+             f"FROM (SELECT tenant, emb FROM {a.schema}.docs WHERE id NOT LIKE 'w\\_%' ORDER BY md5(id || '{a.seed}') LIMIT {WRITE_SAMPLE}) s; "
+             f"ALTER TABLE {a.schema}.cw ADD PRIMARY KEY (i);")
     meta = {"args": vars(a), "ranges": ranges, "pgbench": dexec(["pgbench", "--version"]).strip(),
             "server_settings": psql("SELECT name || '=' || setting FROM pg_settings WHERE name IN "
                                     "('shared_buffers','work_mem','max_connections','max_parallel_workers_per_gather','jit');").split(),
@@ -214,7 +230,7 @@ def main(argv=None):
     (out / "manifest.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     for i, (strat, rate, c, r) in enumerate(cells):
         tag = f"{strat}_w{rate}_c{c}" + (f"_r{r}" if a.reps > 1 else "")
-        df = run_cell(tag, strat, a.schema, ranges, c, rate, n, a.duration, a.warmup)
+        df = run_cell(tag, strat, a.schema, ranges, c, rate, n, a.duration, a.warmup, a.write_source)
         df["rep"] = r; df["order"] = i
         df.to_csv(out / f"{tag}.csv.gz", index=False)
         frames.append(df)

@@ -1,0 +1,82 @@
+{
+  "args": {
+    "run": "20261225-084310",
+    "schema": "c3",
+    "strategies": "exact,x_exact_halfvec,planner_default,hnsw_strict_ef40,partition_default,partial_default",
+    "clients": "8",
+    "write_rates": "0,50",
+    "duration": 60,
+    "warmup": 10,
+    "per_bucket": 200,
+    "seed": 31,
+    "smoke": false,
+    "reps": 3,
+    "shuffle": true
+  },
+  "ranges": {
+    "<0.1%": [
+      1,
+      52
+    ],
+    "0.1-1%": [
+      53,
+      252
+    ],
+    "1-10%": [
+      253,
+      452
+    ],
+    ">=10%": [
+      453,
+      652
+    ]
+  },
+  "pgbench": "pgbench (PostgreSQL) 17.12 (Debian 17.12-1.pgdg13+1)",
+  "server_settings": [
+    "jit=on",
+    "max_connections=100",
+    "max_parallel_workers_per_gather=2",
+    "shared_buffers=16384",
+    "work_mem=4096"
+  ],
+  "rows": "272117",
+  "started": "20261225-095715",
+  "order": [
+    "x_exact_halfvec_w50_c8_r1",
+    "partial_default_w0_c8_r0",
+    "hnsw_strict_ef40_w50_c8_r1",
+    "partition_default_w0_c8_r0",
+    "hnsw_strict_ef40_w0_c8_r1",
+    "x_exact_halfvec_w0_c8_r0",
+    "partial_default_w50_c8_r0",
+    "planner_default_w0_c8_r1",
+    "planner_default_w50_c8_r0",
+    "hnsw_strict_ef40_w0_c8_r0",
+    "partial_default_w50_c8_r2",
+    "exact_w0_c8_r1",
+    "partition_default_w0_c8_r1",
+    "hnsw_strict_ef40_w50_c8_r2",
+    "x_exact_halfvec_w50_c8_r2",
+    "exact_w50_c8_r1",
+    "x_exact_halfvec_w0_c8_r1",
+    "x_exact_halfvec_w0_c8_r2",
+    "partition_default_w0_c8_r2",
+    "exact_w0_c8_r2",
+    "partial_default_w0_c8_r2",
+    "planner_default_w50_c8_r2",
+    "partial_default_w50_c8_r1",
+    "planner_default_w0_c8_r2",
+    "partial_default_w0_c8_r1",
+    "partition_default_w50_c8_r2",
+    "planner_default_w50_c8_r1",
+    "x_exact_halfvec_w50_c8_r0",
+    "planner_default_w0_c8_r0",
+    "exact_w50_c8_r0",
+    "partition_default_w50_c8_r1",
+    "partition_default_w50_c8_r0",
+    "exact_w50_c8_r2",
+    "hnsw_strict_ef40_w50_c8_r0",
+    "hnsw_strict_ef40_w0_c8_r2",
+    "exact_w0_c8_r0"
+  ]
+}
