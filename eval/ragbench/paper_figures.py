@@ -42,23 +42,24 @@ def c3(runs, strats):
 
 
 def recall_by_size(rng):
-    S = [("hnsw_off_ef40", "shared index, post-filter", GRAY, "v", ":"), ("hnsw_strict_ef40", "shared index, 1.0 iterative scan (forced)", ORANGE, "s", "--"),
+    S = [("hnsw_off_ef40", "shared, post-filter", GRAY, "v", ":"), ("hnsw_strict_ef40", "shared, iterative (1.0, forced)", ORANGE, "s", "--"),
          ("planner_default", "planner's choice", AQUA, "D", "-."), ("partition_default", "one partition per tenant", BLUE, "o", "-")]
-    fig, axes = plt.subplots(1, 2, figsize=(7.1, 2.15), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(3.45, 2.0), sharey=True)
     for ax, (model, runs) in zip(axes, RUNS.items()):
         d = c3(runs, [s[0] for s in S])
         for k, (s, lab, col, mk, ls) in enumerate(S):
             r = np.array([boot(d[(d.strategy == s) & (d.bucket == b)].groupby(["run", "tenant"])["recall@10"].mean(), rng) for b in BUCKETS])
             x = np.arange(4) + (k - 1.5) * 0.05
-            ax.errorbar(x, r[:, 0], [r[:, 0] - r[:, 1], r[:, 2] - r[:, 0]], color=col, marker=mk, ms=4.5, lw=1.4, ls=ls, elinewidth=0.9, capsize=2, label=lab, mec="white", mew=0.5)
+            ax.errorbar(x, r[:, 0], [r[:, 0] - r[:, 1], r[:, 2] - r[:, 0]], color=col, marker=mk, ms=4, lw=1.2, ls=ls, elinewidth=0.9, capsize=2, label=lab, mec="white", mew=0.5)
             NUM.append(f"recall_by_size {model} {s}: " + "; ".join(f"{b} {a:.3f} [{lo:.3f}, {hi:.3f}]" for b, (a, lo, hi) in zip(BUCKETS, r)))
-        ax.set_xticks(range(4), ["<0.1%", "0.1–1%", "1–10%", "≥10%"])
-        ax.set_xlabel("tenant size (share of all documents)")
+        ax.set_xticks(range(4), ["<0.1", "0.1–1", "1–10", "≥10"])
+        ax.set_xlabel("tenant size (% of documents)")
         ax.set_title(model.split(" ")[0], loc="left")
         ax.set_ylim(0, 1.03)
         ax.grid(axis="x", visible=False)
     axes[0].set_ylabel("recall@10")
-    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=4, bbox_to_anchor=(0.5, 1.08), handlelength=2.6, columnspacing=1.4)
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=2, bbox_to_anchor=(0.53, 1.13), handlelength=2.6, columnspacing=1.2)
+    fig.tight_layout(w_pad=0.6)
     save(fig, "p1_recall_by_size")
 
 
@@ -120,8 +121,8 @@ POL = [("default ef 40", "default (ef 40)"), ("stored vectors", "stored vectors"
 
 
 def policies(rng):
-    fig, axes = plt.subplots(1, 4, figsize=(7.1, 1.75), sharey=True)
-    for ax, ((corp, model), (f, _, unit)) in zip(axes, CAL.items()):
+    fig, axes = plt.subplots(2, 2, figsize=(3.45, 3.0), sharey=True, sharex=True)
+    for ax, ((corp, model), (f, _, unit)) in zip(axes.flat, CAL.items()):
         for t, col, mk, off, face in ((0.95, BLUE, "o", -0.14, BLUE), (0.98, ORANGE, "s", 0.14, "white")):
             d = pd.read_csv(RES / "calib_analysis" / f"{f}_{t}.csv")
             for i, (p, _) in enumerate(POL):
@@ -132,10 +133,11 @@ def policies(rng):
         ax.set_yticks(range(5), [x[1] for x in POL])
         ax.set_xlim(-3, 103)
         ax.set_xticks([0, 25, 50, 75, 100])
-        ax.set_title(f"{corp}, {model}", loc="left", fontsize=7.5)
-        ax.set_xlabel("% of tenants meeting target")
-    axes[0].invert_yaxis()
-    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=2, bbox_to_anchor=(0.55, 1.09))
+        ax.set_title(f"{corp.replace(' tenants', '').replace(' sites', '')}, {model}", loc="left", fontsize=7.5)
+    for ax in axes[1]:
+        ax.set_xlabel("tenants meeting it (%)")
+    axes[0, 0].invert_yaxis()
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="upper center", ncol=2, bbox_to_anchor=(0.62, 1.05))
     fig.tight_layout(w_pad=0.5)
     save(fig, "p4_policies")
 
@@ -154,7 +156,7 @@ def tradeoff():
         g = x.assign(ok=x["mean"] >= .98 - 1e-9).groupby("ef").agg(ok=("ok", "mean"), ms=("ms", "mean"))
         ax.plot(g.ms, 100 * g.ok, "-o", color=GRAY, ms=3, lw=1.1, label="same ef for all, no calibration")
         for ef in (40, 120, 240, 640):
-            ax.annotate(f"{ef}", (g.ms[ef], 100 * g.ok[ef]), textcoords="offset points", xytext=(5, -2) if ef == 40 else (3, -8), fontsize=6.5, color=MUTED)
+            ax.annotate(f"{ef}", (g.ms[ef], 100 * g.ok[ef]), textcoords="offset points", xytext=(-3, 5) if ef == 40 else (3, -8), fontsize=6.5, color=MUTED)
         d = pd.read_csv(RES / "calib_analysis" / f"{f}_0.98.csv")
         for p, lab, col, mk in (("stored vectors", "stored vectors", ORANGE, "s"), ("borrowed, one ef for all", "borrowed, one ef for all", AQUA, "^"),
                                 ("borrowed", "borrowed, per tenant", BLUE, "D")):
