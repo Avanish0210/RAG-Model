@@ -70,6 +70,16 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E44 — 2026-12-25 — E40 details fixed before its first reportable run
+
+- Query cap 10,000 per split (Quora test 10,000, ArguAna 984 report queries, and so on). The cap changes the query set, so the tenant layouts differ from the E11 runs with the same seeds. The tenants are still constructed by us from pooled public collections.
+- Report queries are split at random 40/60 into a calibration and an evaluation half. Borrowed queries come only from other tenants' calibration half. `ragbench/calib.py` stores recall for every query and ef; `ragbench/calib_policy.py` applies the policies afterwards.
+- Each policy's 50 calibration queries are drawn 50 times and the outcome is averaged, so one lucky draw cannot decide a result. The unit for CIs stays the (run, tenant) pair.
+- Added baselines, before any result: one ef for all tenants from pooled own logs (what an operator with an overall log does) and from pooled stored vectors.
+- Exact half precision counts as recall 1.0 for the policies (E39, E43 measured 1.0000).
+- Runs: seeds 1 and 2, s = 1.0 and 1.2, arctic and nomic. Latency for every run, strictly serial, 30 queries per tenant.
+- Known weakness: the evaluated tenants are those with at least 50 own evaluation queries, so they are larger than the average tenant. The count excluded is reported.
+
 ### E43 — 2026-12-25 16:30 IST — Result: exact against half precision on separate tables (E39; H26 falsified)
 
 Run `results/halfprec/20261225-162551` (nomic, seed 1, s = 1.0; 150 queries per size group, 2 repetitions, 4 arms interleaved per query; tables unlogged, built with CREATE TABLE AS). Table sizes: full 3.35 GB, half 1.30 GB, both columns 4.61 GB.
