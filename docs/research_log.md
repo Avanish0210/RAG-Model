@@ -70,6 +70,31 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E43 — 2026-12-25 16:30 IST — Result: exact against half precision on separate tables (E39; H26 falsified)
+
+Run `results/halfprec/20261225-162551` (nomic, seed 1, s = 1.0; 150 queries per size group, 2 repetitions, 4 arms interleaved per query; tables unlogged, built with CREATE TABLE AS). Table sizes: full 3.35 GB, half 1.30 GB, both columns 4.61 GB.
+
+| Size group | exact p95 ms, full-only table | exact p95 ms, both-columns table | half p95 ms, half-only table | p95 gain of half against exact on its own table |
+|---|---:|---:|---:|---:|
+| < 0.1% | 3.14 | 3.10 | 0.86 | 3.67x |
+| 0.1-1% | 28.17 | 51.63 | 6.56 | 4.29x |
+| 1-10% | 200.53 | 423.35 | 168.30 | 1.19x |
+| >= 10% (one tenant) | 238.84 | 332.00 | 119.31 | 2.00x |
+
+- **H26 falsified on speed.** Recall is 1.0000 in every group, but the 1-10% p95 gain is 1.19x, not 2x. At the median it is 107.8 against 52.6 ms, about 2.1x.
+- **The review was right about the baseline.** Exact on the table that also holds the half-precision column has a p95 2.1x higher for 1-10% tenants. The draft's 3-6x claim for that group compared against this slowed baseline. For tenants below 1% the gain is 3.7-4.3x against a fair baseline.
+- Not explained yet: why the both-columns table slows exact for medium tenants but not for the smallest. The plans were stored only as "btree", so parallel workers cannot be checked from this run.
+
+### E42 — 2026-12-25 16:30 IST — Result: prepared statements, latency rerun (E38; H24, H25 supported)
+
+Run `results/prepared/20261225-160805` with commit of E41 (queue `logs/queue_e38_e39.sh`; log `prepared_e38b.log`). Same 1,200 queries, 5 automatic sessions of 240. Recall and plans equal the first run. Ratios are generic / custom p95, CI by bootstrap over tenants.
+
+- **H24 supported.** Shared table, generic plan: HNSW for every query. Recall 1.000 -> 0.702 for tenants under 0.1% and 0.967 -> 0.849 for 0.1-1%; p95 3.3 -> 100.5 ms (30.8x [29.5, 33.0]) and 66.4 -> 83.2 ms. "The planner protects the smallest tenants" holds only for custom plans.
+- **H25 supported.** Partial indexes are never used under a generic plan. p95 for 1-10% tenants 1.3 -> 280 ms (213x [106, 225]); recall becomes 1.0 because the scan is exact.
+- **Partitions are unaffected**: recall identical, p95 ratio 0.87-1.02.
+- **Automatic mode kept custom plans** in all 15 sessions. So here the risk is a forced or otherwise chosen generic plan, not the default.
+- Scope: one layout, one embedder, one laptop.
+
 ### E41 — 2026-12-25 15:45 IST — E38 first run: recall result, and a latency flaw found before the rerun
 
 Run `results/prepared/20261225-154033-latency-invalid` (nomic, seed 1, s = 1.0; 1,200 queries, 300 per size group; 10,800 rows). Written before the latency rerun was started.

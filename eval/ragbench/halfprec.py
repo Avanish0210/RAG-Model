@@ -37,6 +37,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--per-bucket", type=int, default=200)
     ap.add_argument("--reps", type=int, default=2)
+    ap.add_argument("--reuse", action="store_true", help="use the e39 tables an earlier --keep call built")
+    ap.add_argument("--keep", action="store_true")
     a = ap.parse_args()
     names = "scifact,nfcorpus,arguana,scidocs,fiqa,trec-covid,quora".split(",")
     ids, mat, qids, qmat, qrels, role = c3.load_pooled(names, "ollama", config.EMBED_MODEL)
@@ -57,9 +59,11 @@ def main():
     assert int(n) == len(ids)
     build = "DROP SCHEMA IF EXISTS e39 CASCADE; CREATE SCHEMA e39;"
     for name, cols in (("full", "emb"), ("half", "emb::halfvec(768) AS emb_h"), ("both", "emb, emb::halfvec(768) AS emb_h")):
-        build += (f"CREATE TABLE e39.{name} AS SELECT id, tenant, {cols} FROM c3.docs; CREATE INDEX {name}_tenant_idx ON e39.{name} (tenant);"
+        build += (f"CREATE UNLOGGED TABLE e39.{name} AS SELECT id, tenant, {cols} FROM c3.docs; CREATE INDEX {name}_tenant_idx ON e39.{name} (tenant);"
                   f"VACUUM (ANALYZE) e39.{name}; SELECT '{name}', pg_table_size('e39.{name}');")
-    sizes = psql(build).split()
+    if not a.reuse:
+        psql(build)
+    sizes = psql("".join(f"SELECT '{x}', pg_table_size('e39.{x}'), (SELECT count(*) FROM e39.{x});" for x in ("full", "half", "both"))).split()
     print("table bytes", sizes, flush=True)
     seq, script = [], []
     for rep in range(a.reps):
@@ -100,7 +104,8 @@ def main():
             lat = [r["latency_ms"] for r in s]
             L.append(f"| {arm} | {b} | {len(s)} | {np.mean([r['recall@10'] for r in s]):.4f} | {np.median(lat):.2f} | {np.percentile(lat, 95):.2f} | {base / np.percentile(lat, 95):.2f} |")
     (out / "summary.md").write_text("\n".join(L), encoding="utf-8")
-    psql("DROP SCHEMA e39 CASCADE")
+    if not a.keep:
+        psql("DROP SCHEMA e39 CASCADE")
     print("\n".join(L) + f"\n{out}")
 
 
