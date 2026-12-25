@@ -38,7 +38,11 @@ The attempt gives one negative finding, with a strong caveat. By this pipeline, 
 
 ## 6 Discussion and guidance
 
-**Choose by tenant size, and do not rely on the planner default for tenant filters.** Our results support a simple rule for a shared PostgreSQL table.
+**Choose by tenant size, and do not rely on the planner default for tenant filters.** Our results support a simple rule for a shared PostgreSQL table. Figure 1 summarizes recall by tenant size and Figure 2 latency against tenant size.
+
+![Figure 1. Recall@10 against exact search by tenant-size group, for the shared index with post-filtering and with the pgvector 1.0 iterative scan (forced), the planner default and per-tenant partitions. Mean of per-tenant means over four runs per embedder. Solid lines use all queries, dashed lines only each tenant's own queries.](figures/fig1_recall_by_size.png)
+
+![Figure 2. Per-tenant p95 server latency against tenant size in held-out run H-a (one point per tenant and strategy; dotted lines at 20, 50 and 100 ms).](figures/fig2_latency_vs_size.png)
 
 | Tenant size (share of corpus here) | What to use | Evidence |
 |---|---|---|
@@ -49,7 +53,9 @@ The attempt gives one negative finding, with a strong caveat. By this pipeline, 
 
 This agrees with Singhal's ladder (exact, then half precision, then partitioning), with two refinements. First, the half-precision scan reached 100 ms at about 40,000-55,000 documents on our laptop, about a third of the 145,000 vectors Singhal reports, so the limit depends on the hardware; in our held-out test, however, this difference did not change which tenants were served (see below). Second, the exposure under the defaults is not where one might expect. The planner protects the smallest tenants; it is the 0.1-10% tenants that it sends to the shared index.
 
-**A held-out test of the rule (pre-registered, E23-E25, E29).** We fitted the size limits of the exact and half-precision scans on earlier runs (a straight line in log latency against log size), fixed them, and applied the resulting ladder to two new runs with different seeds, Zipf exponents and collections (795,048 and 272,117 documents). A tenant counts as served if its mean recall@10 is at least 0.98 and its p95 latency is within the budget. At a 50 ms budget the fitted rule served 94.0% and 99.0% of the 200 tenants. Partitions for every tenant served 97.5% and 98.0%, and Singhal's fixed ladder 96.5% and 99.5%. Our pre-registered hypothesis that the fitted rule would serve at least 95% and match every competitor is therefore falsified. Most of its failures are latency failures for tenants of about 22,000-39,000 documents, where latency grows faster than the straight-line fit predicts, so the fit sets the half-precision limit too high. Thresholds read directly from the calibration data (a change we made after calibration, so exploratory) served 96.5% and 99.5%, the same as Singhal's ladder. The pgvector 1.0 planner default served only 79.0% and 86.0%, failing mostly on recall. The practical conclusion is that any size-aware choice, or partitions for all tenants, is adequate here, that measuring the limits on one's own machine did not improve on Singhal's fixed ladder, and that leaving the choice to the planner is the option to avoid.
+**A held-out test of the rule (pre-registered, E23-E25, E29).** We fitted the size limits of the exact and half-precision scans on earlier runs (a straight line in log latency against log size), fixed them, and applied the resulting ladder to two new runs with different seeds, Zipf exponents and collections (795,048 and 272,117 documents). A tenant counts as served if its mean recall@10 is at least 0.98 and its p95 latency is within the budget. At a 50 ms budget the fitted rule served 94.0% and 99.0% of the 200 tenants (Figure 3). Partitions for every tenant served 97.5% and 98.0%, and Singhal's fixed ladder 96.5% and 99.5%. Our pre-registered hypothesis that the fitted rule would serve at least 95% and match every competitor is therefore falsified. Most of its failures are latency failures for tenants of about 22,000-39,000 documents, where latency grows faster than the straight-line fit predicts, so the fit sets the half-precision limit too high. Thresholds read directly from the calibration data (a change we made after calibration, so exploratory) served 96.5% and 99.5%, the same as Singhal's ladder. The pgvector 1.0 planner default served only 79.0% and 86.0%, failing mostly on recall. The practical conclusion is that any size-aware choice, or partitions for all tenants, is adequate here, that measuring the limits on one's own machine did not improve on Singhal's fixed ladder, and that leaving the choice to the planner is the option to avoid.
+
+![Figure 3. Share of the 200 tenants meeting both recall@10 ≥ 0.98 and p95 ≤ 50 ms under each policy, in the two held-out runs. The dotted line marks the pre-registered 95% target.](figures/fig3_decision_rule.png)
 
 **Recall is the wrong headline number for users, but not a harmless one.** The nDCG@10 loss is a small fraction of the recall loss with both embedders, because many of the missed neighbours are unjudged documents and small tenants leave few competitors. But the loss was four times larger with the second embedder and reached −0.084 for 0.1-1% tenants. An operator cannot know in advance which regime their embedder is in, so the recall loss is a reasonable warning even though it overstates the harm.
 
@@ -77,14 +83,17 @@ This agrees with Singhal's ladder (exact, then half precision, then partitioning
 
 ## 8 Conclusion
 
-When tenants of very different sizes share one pgvector table, the pgvector 1.0 default is a poor choice for small tenants if the shared index is forced on them, and the planner's own choice exposes mid-sized tenants instead. Exact scans, half-precision exact scans, per-tenant partitions and per-tenant partial indexes each give recall of 0.92 or better at a few milliseconds in the size range where they fit. Recall overstates the damage to ranking quality, by an amount that depends on the embedding model. We release the harness, the tenant splits and the per-query results so that the size limits can be re-measured on other hardware.
+When tenants of very different sizes share one pgvector table, the pgvector 1.0 default is a poor choice for small tenants if the shared index is forced on them, and the planner's own choice exposes mid-sized tenants instead. Exact scans, half-precision exact scans, per-tenant partitions and per-tenant partial indexes each give recall of 0.92 or better at a few milliseconds in the size range where they fit. Recall overstates the damage to ranking quality, by an amount that depends on the embedding model. On two held-out runs, any size-aware policy or partitions for every tenant served 94-100% of tenants within a 50 ms budget, while the planner default served 79-86%. A threshold rule fitted on this machine did not beat a published fixed ladder. The strategies keep their order under 16 concurrent clients and light writes, and partitions scale better than partial indexes. We release the harness, the tenant splits and the per-query results so that the size limits can be re-measured on other hardware.
 
 ---
 
 ## Data and code availability
 
-**[TODO]** Harness: `eval/ragbench` (C3: `c3.py`, `c3_pipeline.py`, `c3_stats.py`, `c3_robust.py`, `tenants.py`). Results: per-query CSVs and manifests (commit, model digests, image digest, settings) for every run. BEIR collections are redistributed under their own licences; Wikipedia text is CC BY-SA 4.0. Choose an archive (Zenodo DOI) before submission.
+The harness is in `eval/ragbench`. For C3 it comprises `c3.py`, `c3_pipeline.py`, `c3_stats.py`, `c3_robust.py`, `c3_own.py`, `c3_load.py`, `c3_load_stats.py`, `decision_rule.py`, `c3_figures.py` and `tenants.py`. For every run we release the per-query CSVs and a manifest recording the commit, model digests, container image digest and server settings. The release package is built by `ragbench/release.py`, which also scans it for secrets and personal data. BEIR collections are not redistributed; the scripts download them from their original sources under their own licences. Derived Wikipedia text (lifecycle study) is CC BY-SA 4.0. **[Author decision before submission: archive (e.g. Zenodo DOI), code licence, and author list.]**
 
 ## References
 
-See `references.md` (24 verified entries). Still to add: pgvector repository, version 1.0.0 (software citation); PostgreSQL 17 documentation.
+See `references.md` (24 verified entries) plus the software citations below.
+
+- pgvector: open-source vector similarity search for Postgres, version 1.0.0. https://github.com/pgvector/pgvector (accessed 2026-12-25).
+- PostgreSQL Global Development Group. PostgreSQL 17 documentation, including pgbench. https://www.postgresql.org/docs/17/ (accessed 2026-12-25).

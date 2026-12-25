@@ -2,7 +2,7 @@
 
 *Working title in the research log: "Fresh, Isolated, and Fused". The title above follows D6: the tenant-filter study is the main contribution, and the other parts support it.*
 
-Status: full first draft, 2026-12-24. Sections 3 and 4 come from `draft_methods_results.md` (second draft). Every number cites a research-log entry (E#) or a results file. References are verified in `references.md`; items marked "not read in full" there must be checked against the paper before submission. Open items are marked **[TODO]**.
+Status: full draft, revised 2026-12-25 (held-out rule, load test, own-tenant recall, figures). Sections 3 and 4 come from `draft_methods_results.md` (second draft). Every number cites a research-log entry (E#) or a results file. References are verified in `references.md`; items marked "not read in full" there must be checked against the paper before submission. Open items are marked **[TODO]** or **[Author decision]**.
 
 ---
 
