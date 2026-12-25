@@ -52,6 +52,7 @@ def build(dsn, t, X, srcs, tau):
                     if selfs is not None:
                         d[selfs[j]] = np.inf
                     cp.write_row((s, j, -1 if selfs is None else int(selfs[j]), float(np.partition(d, 9)[9] + 1e-4), c3.vec_literal(q)))
+        c.execute(f"ALTER TABLE {S}.q{t} ADD PRIMARY KEY (src, j)")       # else enable_seqscan=off makes the lookup look huge and triggers JIT
         c.execute(f"ANALYZE {S}.t{t}")
         c.execute(f"ANALYZE {S}.q{t}")
     return built
@@ -88,6 +89,7 @@ def timing(dsn, t, n, indexed, rng):
                 c.execute(sql).fetchall()                                  # untimed first, as in c3.run
                 e = c.execute("EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) " + sql).fetchone()[0][0]
                 assert ("_hnsw" in json.dumps(e["Plan"])) == bool(ef)
+                assert not (ef and "JIT" in e), "JIT in an index arm"
                 out[int(ef)].append(e["Planning Time"] + e["Execution Time"])
     return out
 
