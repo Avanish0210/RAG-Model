@@ -69,6 +69,17 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E35 — 2026-12-25 11:38 IST — Pre-registration (exploratory): tuned PostgreSQL memory (reviewer weakness W6)
+
+Written before the run. All C3 runs used the server defaults (shared_buffers 128 MB, work_mem 4 MB, effective_cache_size 4 GB). A reviewer may say a tuned server changes the picture. pgvector's iterative scan sizes its memory budget from work_mem (× hnsw.scan_mem_multiplier), so work_mem matters directly for the strict mode.
+
+- **Settings.** `ALTER SYSTEM SET shared_buffers = '3GB', work_mem = '64MB', effective_cache_size = '8GB'`, container restarted, settings verified before the run (and recorded in the manifest); afterwards `ALTER SYSTEM RESET` of the three, restart, verify defaults. Container memory 11.8 GB.
+- **Run.** nomic, seed 1, Zipf s 1.0, all 7 collections, report queries, tau 1000, 2 reps, 10 probes: the same tenants and queries as E11 run `20261222-093508` and E15 run `20261223-073736`. Strategies: exact, x_exact_halfvec, hnsw_strict_ef40, planner_default, partition_default, partial_default, x_hnsw_strict_ef40_mst100k_mem8.
+- **Comparisons.** Recall and nDCG paired by tenant against the default-memory baseline run with the same strategy (093508 for strict, planner, partition, mem8; 073736 for exact, halfvec, partial). Latency across runs is a cross-day comparison on the same machine, reported descriptively.
+- **H22.** With work_mem 64 MB (16× the default budget, 2× the mem8 arm's), strict ef 40 recall for tenants below 0.1% rises to ≥ 0.85 (from 0.63), and its p95 stays ≥ 10× that of partitions in that group. Falsified if recall stays < 0.85 or the p95 gap closes below 10×.
+- **H23.** Every strategy that does not use the shared index (exact, halfvec, partition, partial) keeps recall within 0.01 of its baseline in every group, and within each size group the order of p95 between strategies whose baseline p95 differs ≥ 2× is unchanged. Falsified by any recall change > 0.01 or any swap.
+- **Planner exposure.** Descriptive: whether the planner's choice of the shared index for 0.1-10% tenants (E11) changes under the tuned cost settings.
+
 ### E34 — 2026-12-25 11:33 IST — Analysis: own-tenant-only recall (reviewer weakness W3)
 
 Descriptive re-analysis of existing runs (nomic E11, 4 runs; arctic E16 Zipf, 4 runs); no new runs. Script `ragbench/c3_own.py`; output `results/c3_analysis/own_tenant.md` (force-added). Per (run, tenant) mean recall@10 over own queries only vs over all queries (own + 10 probes), paired on tenant-runs with own queries (227 of 260 below 0.1%), 95% cluster bootstrap.
