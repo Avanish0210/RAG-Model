@@ -38,7 +38,7 @@ The attempt gives one negative finding, with a strong caveat. By this pipeline, 
 
 ## 6 Discussion and guidance
 
-**Choose by tenant size, and measure the size limit on your own hardware.** Our results support a simple rule for a shared PostgreSQL table.
+**Choose by tenant size, and do not rely on the planner default for tenant filters.** Our results support a simple rule for a shared PostgreSQL table.
 
 | Tenant size (share of corpus here) | What to use | Evidence |
 |---|---|---|
@@ -47,7 +47,9 @@ The attempt gives one negative finding, with a strong caveat. By this pipeline, 
 | Above that | Per-tenant partitions, or per-tenant partial indexes when the schema cannot be partitioned | Recall ≥ 0.92 (≥ 0.98 nomic), p95 a few ms (Section 4.4) |
 | Never, for small tenants | A forced shared index under the 1.0 default | Recall 0.56-0.63, 11-31× exact median latency, up to 23% of queries short at s = 1.2 |
 
-This agrees with Singhal's ladder (exact, then half precision, then partitioning), with two refinements. First, the half-precision scan reached 100 ms at about 40,000-55,000 documents on our laptop, about a third of the 145,000 vectors Singhal reports, so the limit is a property of the hardware and must be measured. Second, the exposure under the defaults is not where one might expect. The planner protects the smallest tenants; it is the 0.1-10% tenants that it sends to the shared index.
+This agrees with Singhal's ladder (exact, then half precision, then partitioning), with two refinements. First, the half-precision scan reached 100 ms at about 40,000-55,000 documents on our laptop, about a third of the 145,000 vectors Singhal reports, so the limit depends on the hardware; in our held-out test, however, this difference did not change which tenants were served (see below). Second, the exposure under the defaults is not where one might expect. The planner protects the smallest tenants; it is the 0.1-10% tenants that it sends to the shared index.
+
+**A held-out test of the rule (pre-registered, E23-E25, E29).** We fitted the size limits of the exact and half-precision scans on earlier runs (a straight line in log latency against log size), fixed them, and applied the resulting ladder to two new runs with different seeds, Zipf exponents and collections (795,048 and 272,117 documents). A tenant counts as served if its mean recall@10 is at least 0.98 and its p95 latency is within the budget. At a 50 ms budget the fitted rule served 94.0% and 99.0% of the 200 tenants. Partitions for every tenant served 97.5% and 98.0%, and Singhal's fixed ladder 96.5% and 99.5%. Our pre-registered hypothesis that the fitted rule would serve at least 95% and match every competitor is therefore falsified. Most of its failures are latency failures for tenants of about 22,000-39,000 documents, where latency grows faster than the straight-line fit predicts, so the fit sets the half-precision limit too high. Thresholds read directly from the calibration data (a change we made after calibration, so exploratory) served 96.5% and 99.5%, the same as Singhal's ladder. The pgvector 1.0 planner default served only 79.0% and 86.0%, failing mostly on recall. The practical conclusion is that any size-aware choice, or partitions for all tenants, is adequate here, that measuring the limits on one's own machine did not improve on Singhal's fixed ladder, and that leaving the choice to the planner is the option to avoid.
 
 **Recall is the wrong headline number for users, but not a harmless one.** The nDCG@10 loss is a small fraction of the recall loss with both embedders, because many of the missed neighbours are unjudged documents and small tenants leave few competitors. But the loss was four times larger with the second embedder and reached −0.084 for 0.1-1% tenants. An operator cannot know in advance which regime their embedder is in, so the recall loss is a reasonable warning even though it overstates the harm.
 

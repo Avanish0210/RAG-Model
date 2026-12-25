@@ -12,7 +12,7 @@ Many retrieval-augmented applications keep every customer's documents in one Pos
 
 We pool seven BEIR collections into 795,048 documents, split them into 200 tenants with Zipf-distributed sizes, and compare exact search, a shared HNSW index with and without iterative scan, the planner's own choice, per-tenant partitions and per-tenant partial indexes. We report recall against exact search, nDCG@10 against human relevance labels, and server-side latency, with clustered bootstrap confidence intervals and Holm-corrected paired tests, for two embedding models.
 
-Forced onto a shared index, the pgvector 1.0 default recovers only part of what post-filtering loses. Tenants under 0.1% of the corpus get 0.63 recall@10 (0.56 with the second model), at 11 to 31 times the median latency of an exact scan. Left alone, the planner scans the smallest tenants exactly but sends 0.1-1% tenants to the shared index for a quarter to half of their queries, losing 0.03 to 0.12 recall. Recall overstates the harm to ranking: nDCG@10 falls by 0.020 with one model and 0.067 with the other. Partitions and partial indexes reach recall of 0.92 or higher in every group below 10% of the corpus, at p95 latency of a few milliseconds, and a half-precision exact scan keeps recall at 1.0 while cutting exact latency three- to six-fold. We turn these results into size-aware guidance and release the harness and all per-query results. A denser HNSW graph narrows the partitions' remaining gap with the second model but does not change the smallest tenants' loss under the strict filter, which is structural.
+Forced onto a shared index, the pgvector 1.0 default recovers only part of what post-filtering loses. Tenants under 0.1% of the corpus get 0.63 recall@10 (0.56 with the second model), at 11 to 31 times the median latency of an exact scan. Left alone, the planner scans the smallest tenants exactly but sends 0.1-1% tenants to the shared index for a quarter to half of their queries, losing 0.03 to 0.12 recall. Recall overstates the harm to ranking: nDCG@10 falls by 0.020 with one model and 0.067 with the other. Partitions and partial indexes reach recall of 0.92 or higher in every group below 10% of the corpus, at p95 latency of a few milliseconds, and a half-precision exact scan keeps recall at 1.0 while cutting exact latency three- to six-fold. A size-based rule fitted on earlier runs and tested on two held-out runs serves 94-99% of tenants within a 50 ms budget; it does not beat partitions for every tenant or a published fixed ladder, while the planner default serves only 79-86%. We release the harness and all per-query results. A denser HNSW graph narrows the partitions' remaining gap with the second model but does not change the smallest tenants' loss under the strict filter, which is structural.
 
 ---
 
@@ -29,7 +29,7 @@ This paper asks: when hundreds of tenants of very different sizes share one pgve
 1. **A measured comparison on real retrieval data.** Eight strategies on 795,048 BEIR documents in 200 Zipf-sized tenants, on pgvector 1.0.0, with held-out queries, two embedding models, clustered confidence intervals and corrected paired tests (Sections 3-4).
 2. **Ranking quality beside recall.** We report nDCG@10 against human labels as well as recall against exact search. Under the 1.0 default the recall loss for the smallest tenants is 0.37 to 0.44, but the nDCG@10 loss is 0.020 to 0.067, and its size depends on the embedder (Section 4.2).
 3. **Where the default exposes users.** The planner protects the smallest tenants by scanning them exactly. The exposure lies in tenants of 0.1-10% of the corpus, which the planner sends to the shared index (Section 4.3).
-4. **Size-aware guidance**, tested against the advice already in the pgvector documentation and in Singhal (2026): partitions or partial indexes, with an exact or half-precision scan for tenants below a measured size limit (Sections 4.4 and 6).
+4. **Size-aware guidance**, tested against the advice already in the pgvector documentation and in Singhal (2026): partitions or partial indexes, with an exact or half-precision scan for small tenants, tested on two held-out runs; the test falsifies our hypothesis that measured limits beat a fixed ladder (Sections 4.4 and 6).
 
 Two smaller studies support these. Tuned hybrid fusion beats dense and lexical retrieval on four BEIR collections, which fixes the baselines the application uses, and a study of outdated document versions shows when deactivating superseded text matters (Section 5).
 
@@ -247,7 +247,6 @@ Under-fill under the 1.0 default is the same for both models when matched run fo
 
 Tenants of at least 10% of the corpus number one or two per run, six (run, tenant) clusters in total. Recall under the 1.0 default is 0.920, and under partitions 0.963. With six clusters these differences cannot be tested. With arctic the values are 0.866 (partial index) and 0.869 (partition).
 
-
 ---
 
 ## 5 Supporting studies
@@ -287,7 +286,7 @@ The attempt gives one negative finding, with a strong caveat. By this pipeline, 
 
 ## 6 Discussion and guidance
 
-**Choose by tenant size, and measure the size limit on your own hardware.** Our results support a simple rule for a shared PostgreSQL table.
+**Choose by tenant size, and do not rely on the planner default for tenant filters.** Our results support a simple rule for a shared PostgreSQL table.
 
 | Tenant size (share of corpus here) | What to use | Evidence |
 |---|---|---|
@@ -296,7 +295,9 @@ The attempt gives one negative finding, with a strong caveat. By this pipeline, 
 | Above that | Per-tenant partitions, or per-tenant partial indexes when the schema cannot be partitioned | Recall ≥ 0.92 (≥ 0.98 nomic), p95 a few ms (Section 4.4) |
 | Never, for small tenants | A forced shared index under the 1.0 default | Recall 0.56-0.63, 11-31× exact median latency, up to 23% of queries short at s = 1.2 |
 
-This agrees with Singhal's ladder (exact, then half precision, then partitioning), with two refinements. First, the half-precision scan reached 100 ms at about 40,000-55,000 documents on our laptop, about a third of the 145,000 vectors Singhal reports, so the limit is a property of the hardware and must be measured. Second, the exposure under the defaults is not where one might expect. The planner protects the smallest tenants; it is the 0.1-10% tenants that it sends to the shared index.
+This agrees with Singhal's ladder (exact, then half precision, then partitioning), with two refinements. First, the half-precision scan reached 100 ms at about 40,000-55,000 documents on our laptop, about a third of the 145,000 vectors Singhal reports, so the limit depends on the hardware; in our held-out test, however, this difference did not change which tenants were served (see below). Second, the exposure under the defaults is not where one might expect. The planner protects the smallest tenants; it is the 0.1-10% tenants that it sends to the shared index.
+
+**A held-out test of the rule (pre-registered, E23-E25, E29).** We fitted the size limits of the exact and half-precision scans on earlier runs (a straight line in log latency against log size), fixed them, and applied the resulting ladder to two new runs with different seeds, Zipf exponents and collections (795,048 and 272,117 documents). A tenant counts as served if its mean recall@10 is at least 0.98 and its p95 latency is within the budget. At a 50 ms budget the fitted rule served 94.0% and 99.0% of the 200 tenants. Partitions for every tenant served 97.5% and 98.0%, and Singhal's fixed ladder 96.5% and 99.5%. Our pre-registered hypothesis that the fitted rule would serve at least 95% and match every competitor is therefore falsified. Most of its failures are latency failures for tenants of about 22,000-39,000 documents, where latency grows faster than the straight-line fit predicts, so the fit sets the half-precision limit too high. Thresholds read directly from the calibration data (a change we made after calibration, so exploratory) served 96.5% and 99.5%, the same as Singhal's ladder. The pgvector 1.0 planner default served only 79.0% and 86.0%, failing mostly on recall. The practical conclusion is that any size-aware choice, or partitions for all tenants, is adequate here, that measuring the limits on one's own machine did not improve on Singhal's fixed ladder, and that leaving the choice to the planner is the option to avoid.
 
 **Recall is the wrong headline number for users, but not a harmless one.** The nDCG@10 loss is a small fraction of the recall loss with both embedders, because many of the missed neighbours are unjudged documents and small tenants leave few competitors. But the loss was four times larger with the second embedder and reached −0.084 for 0.1-1% tenants. An operator cannot know in advance which regime their embedder is in, so the recall loss is a reasonable warning even though it overstates the harm.
 

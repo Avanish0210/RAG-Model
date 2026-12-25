@@ -47,6 +47,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | K11 | The nDCG@10 drop under the 1.0 default is much smaller than the recall drop (nomic −0.020 vs −0.369; arctic −0.067 vs −0.442 for tenants under 0.1%); the size of the ranking harm depends on the embedder | E11, E16 | ✅ (do not call the harm negligible) |
 | K12 | Partial per-tenant HNSW indexes match partitions on recall (within 0.01 everywhere, both models) at ≤ 1.5× their p95 where an index exists | E16, `robustness.md` H7 | ⚠️ H7 falsified on arctic <0.1% latency (0.94 vs 0.32 ms, no index used there) |
 | K13 | A half-precision exact scan keeps recall 1.000 and cuts exact latency 3-6×; its p95 stays < 10 ms for tenants up to 1% and reaches 100 ms at about 40-55k documents on this laptop | E16 Q3 and crossover | ⚠️ exploratory arm (added after tuning) |
+| K14 | On two held-out runs, size-aware choices and partitions-for-all serve 94-100% of tenants (recall ≥ 0.98, p95 ≤ B); the planner default serves 79-86%; a log-log fitted threshold rule does not beat Singhal's fixed ladder | E29, `decision_rule.md` | ✅ (H15 falsified; 2 runs, 1 embedder) |
 
 ## Reviewer's hit list
 
@@ -66,6 +67,30 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E29 — 2026-12-25 08:55 IST — Result: size-based decision rule on held-out runs (E23, H15)
+
+Held-out runs (nomic, tau 1000, 2 reps, no restarts): H-a `20261225-071301` (seed 3, s 1.1, 7 collections, 795,048 docs; 04:32-07:13) and H-b `20261225-084310` (seed 4, s 1.0, no Quora, 272,117 docs; 07:13-08:43). Thresholds and competitors exactly as fixed in E25. Script `ragbench/decision_rule.py --evaluate`; output `results/decision_rule/decision_rule.md` (force-added).
+
+Share of 200 tenants meeting both constraints (mean recall@10 ≥ 0.98 and p95 ≤ B); fails given as recall / latency.
+
+| B | policy | H-a | H-b |
+|---|---|---|---|
+| 50 ms | rule R (primary) | **94.0%** (3 / 9) | 99.0% (1 / 1) |
+| 50 ms | rule R′ (secondary) | 96.5% (3 / 4) | 99.5% (1 / 0) |
+| 50 ms | Singhal ladder | 96.5% (1 / 6) | 99.5% (0 / 1) |
+| 50 ms | partitions for all | **97.5%** (5 / 0) | 98.0% (4 / 0) |
+| 50 ms | exact for all | 90.5% (0 / 19) | 97.5% (0 / 5) |
+| 50 ms | planner default | 79.0% (42 / 25) | 86.0% (28 / 6) |
+| 50 ms | oracle | 99.0% | 99.5% |
+| 20 ms | R / R′ / Singhal / partitions | 97.5 / 98.0 / 94.0 / 97.5% | 99.5 / 99.5 / 98.5 / 98.0% |
+| 100 ms | R / R′ / Singhal / partitions | 95.5 / 97.5 / 98.5 / 97.5% | 99.0 / 99.5 / 100.0 / 98.0% |
+
+- **H15 falsified.** In H-a at 50 ms, R reaches 94.0% (below the 95% target, above the 90% floor) and partitions-for-all beats it by 3.5 points, the Singhal ladder by 2.5. In H-b, R is at 99.0% and no competitor beats it by 2 points. The falsification comes from H-a alone, as the in-sample smoke in E25 predicted.
+- **Why R fails.** 9 of its 12 H-a failures are latency, in tenants inside the curved top of the log-log fit (halfvec chosen up to 39,375 docs while it passes 50 ms near 22k). R′, with the empirical thresholds, removes most of them (4 latency fails) and ties the Singhal ladder; it is a post-hoc deviation, so it is reported, not claimed.
+- **What the held-out runs do show.** (1) Every size-aware policy and partitions-for-all meet both constraints for 94-100% of tenants; the planner default meets them for only 79% (H-a) and 86% (H-b), mostly on recall (42 and 28 tenants). This is the strongest held-out confirmation of the main C3 finding. (2) Measuring thresholds on the machine does not beat Singhal's fixed ladder here: the extra precision is lost to the curve in latency vs size. (3) Partitions-for-all never fails latency but fails recall for 4-5 tenants; exact-for-all never fails recall but fails latency for 5-37.
+- **nDCG.** Mean nDCG@10 change vs exact is within ±0.0002 for every size-aware policy and partitions-for-all; −0.0047 / −0.0037 for the planner default.
+- **Paper.** §6 guidance changes from "measure thresholds" to: avoid the planner default for tenant filters; Singhal's ladder or partitions-for-all are adequate; a fitted threshold rule needs a curved (not log-linear) fit to help. H15 reported as falsified in the results and abstract.
 
 ### E28 — 2026-12-25 04:40 IST — Pre-registration: concurrent reads and writes (reviewer weakness W2)
 
