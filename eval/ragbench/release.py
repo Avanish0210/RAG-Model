@@ -118,7 +118,7 @@ def main(argv=None):
 
 README = """# Tenant filtering in pgvector 1.0: code, data and results
 
-Release staging for the paper (draft). Not yet published; licence and authors to be decided.
+Release staging for the paper (draft). Not yet published. Authors: Avanish Pratap Singh and S. Devaraju (VIT Bhopal University). Archive: Zenodo (planned). Code licence: not yet decided; none is granted until one is added.
 
 ## Contents
 - `ragbench/`: the harness. Main entry points:
