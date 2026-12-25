@@ -70,6 +70,20 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E48 — 2026-12-26 — Plan: stored vectors plus a safety margin, and the five-step procedure (exploratory, written before the calculation)
+
+**Why.** The second independent review (`docs/paper/independent_review_2026-12-26.md`) asks for a simple rival and for a test of the procedure the paper recommends. No new database runs: same raw files as E46 and E47, all four corpus-model settings, both targets.
+
+**Status: exploratory.** The data have been seen. The reviewer already tried "about three times the stored setting" and found 98.1% / 96.7% at 0.95 and 79.4% / 87.4% at 0.98 (arctic, constructed / sites), so the margin result is partly known. To avoid picking a convenient margin, all margins below are reported in every setting.
+
+**Fixed definitions.**
+- *Stored + margin m*, m in {2, 3, 4}: choose ef on 50 stored vectors as in E46, multiply by m, take the first ladder step at or above it; above 640 use the exact half-precision scan.
+- *Procedure, no log (steps 1-4)*: G = one ef from pooled borrowed queries (E46). Each tenant keeps G if the lower bound of its own 50 borrowed queries reaches the target at G, otherwise it moves up to the smallest step that does (exact scan if none). This equals max(G, per-tenant borrowed choice).
+- *Procedure, with log (steps 1-5)*: as above, but a tenant with at least 50 own calibration queries uses the own-log choice instead.
+- 50 draws, same scoring, units and bootstrap as E46/E47. Paired difference and time ratio against per-tenant borrowed.
+
+**Expectations.** (a) No single margin brings at least 95% of tenants to the target in all four arctic settings (two corpora, two targets) at less time than borrowed. If one does, the paper says so. (b) The no-log procedure meets the target for at least as many tenants as per-tenant borrowed, by construction, at no more than 1.25x its time.
+
 ### E47 — 2026-12-26 — Result: borrowed queries on real Stack Exchange sites (E45; H31, H32, H33 supported, H34 falsified)
 
 Four runs, all completed: arctic `20261226-000507, -001235`; nomic `20261226-002000, -003327` (`results/calib_se/`). Tables: `results/calib_analysis/{se_arctic,se_nomic}.md` and `*_posthoc.md`. 89 sites, 498,424 question bodies, 1,001 to 43,546 per site, none left out; 300 held-out own queries per site and repetition. CIs over the 89 sites after averaging the two repetitions.
