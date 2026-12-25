@@ -77,16 +77,16 @@ def timing(dsn, t, n, indexed, rng):
     """Server ms per query, arms in random order: each ef, and the half-precision exact scan (ef = 0)."""
     out = defaultdict(list)
     with psycopg.connect(dsn, autocommit=True, prepare_threshold=None) as c:
-        for ef in EFS if indexed else []:                            # warm-up, discarded
-            c.execute(f"SET hnsw.ef_search={ef}")
-            c.execute(f"SELECT count(*) FROM {S}.q{t} q CROSS JOIN LATERAL (SELECT i FROM {S}.t{t} ORDER BY emb <=> q.emb LIMIT 10) r WHERE q.src='own_eval'")
         for j in range(n):
             q = f"(SELECT emb FROM {S}.q{t} WHERE src='own_eval' AND j={j})"
             for ef in rng.permutation((EFS if indexed else []) + [0]):
                 if ef:
                     c.execute(f"SET hnsw.ef_search={int(ef)}")
+                c.execute(f"SET enable_seqscan={'off' if ef else 'on'}")   # at high ef the planner may prefer a full scan
                 order = f"emb <=> {q}" if ef else f"(emb_h <=> {q}::halfvec) + 0"
-                e = c.execute(f"EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) SELECT i FROM {S}.t{t} ORDER BY {order} LIMIT 10").fetchone()[0][0]
+                sql = f"SELECT i FROM {S}.t{t} ORDER BY {order} LIMIT 10"
+                c.execute(sql).fetchall()                                  # untimed first, as in c3.run
+                e = c.execute("EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) " + sql).fetchone()[0][0]
                 assert ("_hnsw" in json.dumps(e["Plan"])) == bool(ef)
                 out[int(ef)].append(e["Planning Time"] + e["Execution Time"])
     return out
