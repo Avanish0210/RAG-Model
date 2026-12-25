@@ -46,12 +46,18 @@ def fetch(a):
     def one(f):
         name, size, sha = f
         p = ROOT / "raw" / name
-        if not (p.exists() and p.stat().st_size == size):
-            with requests.get(f"https://huggingface.co/datasets/{REPO}/resolve/{REV}/{name}", stream=True, timeout=120) as r:
-                r.raise_for_status()
-                with open(p, "wb") as o:
-                    for b in r.iter_content(1 << 20):
-                        o.write(b)
+        for attempt in range(6):
+            if p.exists() and p.stat().st_size == size:
+                break
+            try:
+                with requests.get(f"https://huggingface.co/datasets/{REPO}/resolve/{REV}/{name}", stream=True, timeout=120) as r:
+                    r.raise_for_status()
+                    with open(p, "wb") as o:
+                        for b in r.iter_content(1 << 20):
+                            o.write(b)
+            except requests.RequestException as e:
+                print(f"{name}: {type(e).__name__}, attempt {attempt + 1}", flush=True)
+                time.sleep(2 ** attempt)
         assert hashlib.sha256(p.read_bytes()).hexdigest() == sha, name
         return name
     with ThreadPoolExecutor(4) as ex:
