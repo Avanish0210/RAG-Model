@@ -70,6 +70,28 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E45 — 2026-12-25 — Pre-registration: borrowed queries on tenants with real owners (Stack Exchange; nothing downloaded or run yet)
+
+Written while the E40 runs are in progress and before any E40 result was analysed. The user approved the download today.
+
+**Why.** In E40 we made the tenants ourselves from pooled collections. Here each tenant is one Stack Exchange site, so owner, topic and relative size are real. Borrowed queries come from other topics (a cooking tenant is calibrated with questions about networking), which is the hard case for the method.
+
+**Data.** Hugging Face `flax-sentence-embeddings/stackexchange_title_body_jsonl`, revision a3d99bf2, from the public dump of June 2021 (CC BY-SA). Its makers kept questions with score >= 0, title and body of at least 20 characters and body of at most 4,096. We use the 89 per-site files up to 135 MB (about 1.6 GB, 4.98 million questions by the README). Left out for size: Stack Overflow and Mathematics. Left out because it mixes sites: the bundle of small sites. So the largest real tenants are missing, and the paper must say so.
+
+**Corpus.** One fixed random 10% of every site (seed 7), about 498,000 documents. One rate for all sites keeps their real size ratios. Document = question body. Sites with fewer than 1,000 sampled documents are left out and counted.
+
+**Queries.** Titles of 500 further questions per site that are NOT in the corpus: a user asks a new question and searches the existing ones. 200 calibration, 300 evaluation. Titles are real user text, but they are not search-box logs. There are no relevance labels, so only recall@10 against exact search is measured, not answer quality.
+
+**Runs.** Same code path, ef ladder, policies and thresholds as E40. arctic (primary) and nomic. Two repetitions (seeds 1, 2: calibration/evaluation split, borrowed draw, index build) on the same corpus. Borrowed queries are drawn from the pooled calibration queries of all other sites, equal numbers per site. The unit is the site: its two repetitions are averaged first, then the bootstrap runs over sites. Every site has enough own queries, so the E40 weakness (small tenants cannot be scored) does not apply.
+
+**Hypotheses (decided on arctic, target 0.95; nomic reported beside it).**
+- H31: borrowed meets the target for at least 95% of sites. Falsified below 95%.
+- H32: stored meets it for at least 20 percentage points fewer sites than borrowed. Falsified if the gap is smaller.
+- H33: borrowed recall at ef 40 is at or below own-query recall in at least 80% of sites. Falsified below 80%.
+- H34: the price of borrowing is small: mean over sites of the median latency is at most 1.5x that of own-log (50). Falsified above 1.5x.
+
+**Known limits, written in advance.** One corpus sample, one laptop. Both embedders may have seen Stack Exchange title-body pairs in training; that would make these queries easier for them than unseen text, and it must be checked in their reports and stated.
+
 ### E44 — 2026-12-25 — E40 details fixed before its first reportable run
 
 - Query cap 10,000 per split (Quora test 10,000, ArguAna 984 report queries, and so on). The cap changes the query set, so the tenant layouts differ from the E11 runs with the same seeds. The tenants are still constructed by us from pooled public collections.
