@@ -32,7 +32,7 @@ SCAN = [("secret-like assignment", re.compile(r"(?i)(password|passwd|secret|api[
         ("e-mail address", re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[a-z]{2,}")),
         ("Windows user path", re.compile(r"(?i)C:\\\\?Users\\\\?[^\\\\\"]+")),
         ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"))]
-ALLOWED_EMAIL = re.compile(r"(?i)noreply@anthropic\.com")
+ALLOWED_EMAIL = re.compile(r"(?i)noreply@anthropic\.com|avanish\.23mim10017@vitbhopal\.ac\.in|pc\.mim@vitbhopal\.ac\.in")  # author contact emails in the paper are intended
 
 
 def copy_tree(src: Path, dst: Path, keep=lambda p: True):

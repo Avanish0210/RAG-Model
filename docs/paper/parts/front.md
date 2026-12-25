@@ -1,5 +1,10 @@
 # Tenant Filtering in pgvector 1.0: Recall, Ranking Quality and Latency across Skewed Tenant Sizes
 
+**Avanish Pratap Singh**¹ and **S. Devaraju**¹ **[TODO: confirm supervisor's name spelling, "Devaraju"]**
+
+¹ School of Computing Science Engineering and Artificial Intelligence (SCAI), VIT Bhopal University, Bhopal, Madhya Pradesh, India
+Emails: avanish.23mim10017@vitbhopal.ac.in (corresponding author), pc.mim@vitbhopal.ac.in
+
 *Working title in the research log: "Fresh, Isolated, and Fused". The title above follows D6: the tenant-filter study is the main contribution, and the other parts support it.*
 
 Status: full draft, revised 2026-12-25 (held-out rule, load test, own-tenant recall, figures). Sections 3 and 4 come from `draft_methods_results.md` (second draft). Every number cites a research-log entry (E#) or a results file. References are verified in `references.md`; items marked "not read in full" there must be checked against the paper before submission. Open items are marked **[TODO]** or **[Author decision]**.

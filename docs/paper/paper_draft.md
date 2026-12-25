@@ -1,5 +1,10 @@
 # Tenant Filtering in pgvector 1.0: Recall, Ranking Quality and Latency across Skewed Tenant Sizes
 
+**Avanish Pratap Singh**¹ and **S. Devaraju**¹ **[TODO: confirm supervisor's name spelling, "Devaraju"]**
+
+¹ School of Computing Science Engineering and Artificial Intelligence (SCAI), VIT Bhopal University, Bhopal, Madhya Pradesh, India
+Emails: avanish.23mim10017@vitbhopal.ac.in (corresponding author), pc.mim@vitbhopal.ac.in
+
 *Working title in the research log: "Fresh, Isolated, and Fused". The title above follows D6: the tenant-filter study is the main contribution, and the other parts support it.*
 
 Status: full draft, revised 2026-12-25 (held-out rule, load test, own-tenant recall, figures). Sections 3 and 4 come from `draft_methods_results.md` (second draft). Every number cites a research-log entry (E#) or a results file. References are verified in `references.md`; items marked "not read in full" there must be checked against the paper before submission. Open items are marked **[TODO]** or **[Author decision]**.
@@ -247,6 +252,7 @@ Under-fill under the 1.0 default is the same for both models when matched run fo
 
 Tenants of at least 10% of the corpus number one or two per run, six (run, tenant) clusters in total. Recall under the 1.0 default is 0.920, and under partitions 0.963. With six clusters these differences cannot be tested. With arctic the values are 0.866 (partial index) and 0.869 (partition).
 
+
 ---
 
 ## 5 Supporting studies
@@ -337,7 +343,7 @@ When tenants of very different sizes share one pgvector table, the pgvector 1.0 
 
 ## Data and code availability
 
-The harness is in `eval/ragbench`. For C3 it comprises `c3.py`, `c3_pipeline.py`, `c3_stats.py`, `c3_robust.py`, `c3_own.py`, `c3_load.py`, `c3_load_stats.py`, `decision_rule.py`, `c3_figures.py` and `tenants.py`. For every run we release the per-query CSVs and a manifest recording the commit, model digests, container image digest and server settings. The release package is built by `ragbench/release.py`, which also scans it for secrets and personal data. BEIR collections are not redistributed; the scripts download them from their original sources under their own licences. Derived Wikipedia text (lifecycle study) is CC BY-SA 4.0. **[Author decision before submission: archive (e.g. Zenodo DOI), code licence, and author list.]**
+The harness is in `eval/ragbench`. For C3 it comprises `c3.py`, `c3_pipeline.py`, `c3_stats.py`, `c3_robust.py`, `c3_own.py`, `c3_load.py`, `c3_load_stats.py`, `decision_rule.py`, `c3_figures.py` and `tenants.py`. For every run we release the per-query CSVs and a manifest recording the commit, model digests, container image digest and server settings. The release package is built by `ragbench/release.py`, which also scans it for secrets and personal data. BEIR collections are not redistributed; the scripts download them from their original sources under their own licences. Derived Wikipedia text (lifecycle study) is CC BY-SA 4.0. **[Author decision before submission: archive (e.g. Zenodo DOI) and code licence.]**
 
 ## References
 
