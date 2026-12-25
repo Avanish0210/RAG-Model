@@ -24,7 +24,8 @@ from . import config
 ROOT = Path(__file__).resolve().parents[2]          # repository root
 EVAL = ROOT / "eval"
 RESULT_FILES = {"manifest.json", "summary.md", "summary.csv", "per_query.csv", "comparisons.csv",
-                "reference_unfiltered.csv", "cost.csv", "quality_per_query.csv", "report.md"}
+                "reference_unfiltered.csv", "cost.csv", "quality_per_query.csv", "report.md",
+                "load_stats.md", "e31_stats.md", "e32_stats.md", "decision_rule.md", "rerank_stats.md"}
 SKIP_DIRS = {"__pycache__", ".pytest_cache", "c3_smoke"}
 SCAN = [("secret-like assignment", re.compile(r"(?i)(password|passwd|secret|api[_-]?key|token)\s*[:=]\s*['\"]?[A-Za-z0-9/+_\-]{8,}")),
         ("JWT", re.compile(r"eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}")),
@@ -49,7 +50,11 @@ def scan(root: Path) -> list[str]:
         if not p.is_file() or p.suffix.lower() in {".npy", ".npz", ".xlsx"} or p.stat().st_size > 200_000_000:
             continue
         try:
-            text = p.read_text(encoding="utf-8", errors="ignore")
+            if p.suffix.lower() == ".gz":       # scan the decompressed text, not the compressed bytes
+                import gzip
+                text = gzip.decompress(p.read_bytes()).decode("utf-8", errors="ignore")
+            else:
+                text = p.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
         for name, rx in SCAN:
@@ -98,6 +103,7 @@ def main(argv=None):
         if src.exists():
             copy_tree(src, out / "data" / name, keep=lambda p: p.suffix != ".xlsx" and "handcheck" not in p.parts)
     copy_tree(home / "results", out / "results", keep=lambda p: p.name in RESULT_FILES or p.parent.name.endswith("_analysis")
+              or ("c3_load" in p.parts and p.name.endswith(".csv.gz") and "smoke" not in p.parent.name)
               or "analysis" in p.parts)
     (out / "README_RELEASE.md").write_text(README, encoding="utf-8")
     (out / "DATA_AND_LICENCES.md").write_text(DATA, encoding="utf-8")

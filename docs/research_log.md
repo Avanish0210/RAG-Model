@@ -481,7 +481,7 @@ A watchdog relaunches the pipeline if it stops, and the backup is refreshed at t
 - Run 1 (seed 1, Zipf 1.0) had completed at 09:35 and is unaffected (`results/c3/20261222-093508`).
 - Run 2 (seed 2, Zipf 1.0) had finished 6 of 13 strategies. Its partial log is kept as `logs/c3_final_1.killed_1135.log`. Partial runs write no per-query results, so no partial data can leak into the analysis.
 - Restarted at 11:38 (PID 32164). Run 2 restarts from scratch.
-- Added a watchdog, `C:\Users\LENOVO\RAG-Research-backup\watchdog_final.ps1`. Every 2 min it relaunches the pipeline if it is gone before "stage complete" (at most 5 restarts), then backs up all data when the stage is done.
+- Added a watchdog, `<user home>\RAG-Research-backup\watchdog_final.ps1` (later moved into the project folder). Every 2 min it relaunches the pipeline if it is gone before "stage complete" (at most 5 restarts), then backs up all data when the stage is done.
 - New ETA for all 4 runs: about 00:30 IST on 23 Dec.
 - **Backup I/O vs timing.** None of the backup copies overlapped a timed query that will be reported.
   - The 10:21 copy (375 MB, 10 s) overlapped only the discarded run 2.
