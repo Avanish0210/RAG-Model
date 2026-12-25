@@ -68,7 +68,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
-### E29 — 2026-12-25 08:55 IST — Result: size-based decision rule on held-out runs (E23, H15)
+### E29 — 2026-12-25 08:48 IST — Result: size-based decision rule on held-out runs (E23, H15)
 
 Held-out runs (nomic, tau 1000, 2 reps, no restarts): H-a `20261225-071301` (seed 3, s 1.1, 7 collections, 795,048 docs; 04:32-07:13) and H-b `20261225-084310` (seed 4, s 1.0, no Quora, 272,117 docs; 07:13-08:43). Thresholds and competitors exactly as fixed in E25. Script `ragbench/decision_rule.py --evaluate`; output `results/decision_rule/decision_rule.md` (force-added).
 
