@@ -69,6 +69,16 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E31 — 2026-12-25 09:57 IST — Pre-registration: write effect with randomized cell order (fixes the E30 confound)
+
+Written after E30 and before any E31 cell runs. E30 ran each strategy's write cells after its read-only cells, and the shared-index strategies got faster with writes, so the write effect is confounded with order.
+
+- **Setup.** Same tables (H-b, schema c3), same harness, `c3_load --clients 8 --write-rates 0,50 --reps 3 --shuffle --seed 31`: 6 strategies × {0, 50 inserts/s} × 3 repetitions = 36 cells of 10 s warm-up + 60 s, in a seeded random order (recorded in the manifest). Inserted rows deleted and the table vacuumed after each write cell, as before.
+- **Measure.** Per strategy and size group, ratio of read p95 with writes to without, pooled over the 3 repetitions; 95% CI from a bootstrap over 1-second blocks within cells. Also the per-repetition ratios.
+- **H18 (replaces H17's estimate).** For partitions and partial indexes, the p95 ratio is below 1.25 in every group below 10%. Falsified if ≥ 1.5 in any.
+- **H19 (the confound).** For planner_default and hnsw_strict_ef40, no group has a p95 ratio whose 95% CI lies entirely below 1 (writes do not make reads faster once order is randomized). Falsified if any does; that would mean something other than order (e.g. the vacuum after a write cell) speeds the shared index.
+- **Reporting.** If E31 and E30 disagree on the write effect, E31 is reported as the estimate and E30's write numbers are withdrawn from the paper. H16 (order of strategies under concurrency) is unaffected: it uses read-only cells.
+
 ### E30 — 2026-12-25 09:56 IST — Result: concurrent reads and writes (E28, H16, H17)
 
 Run `results/c3_load/20261225-084906` (08:49-09:50, no failures) on the tables of H-b `20261225-084310` (272,117 docs, nomic). Smoke `20261225-084740-smoke` passed first. 48 cells: 6 strategies × clients {1, 4, 8, 16} × inserts {0, 50/s by 2 writer clients}; achieved inserts 3,015-3,308 per cell (about 50/s over warm-up plus 60 s). Analysis `ragbench/c3_load_stats.py`; output `load_stats.md` and `summary.md` (force-added). p95 CIs: 1-second block bootstrap.

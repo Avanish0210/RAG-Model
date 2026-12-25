@@ -157,7 +157,7 @@ def summarize(df: pd.DataFrame, duration: int) -> str:
     g = df.groupby(["strategy", "write_rate", "clients", "bucket"])
     t = g.us.agg(n="size", p50=lambda v: np.percentile(v, 50) / 1000, p95=lambda v: np.percentile(v, 95) / 1000)
     t["qps"] = t.n / duration
-    tot = df.groupby(["strategy", "write_rate", "clients"]).size() / duration
+    tot = df.groupby(["strategy", "write_rate", "clients"]).size() / duration / (df["rep"].nunique() if "rep" in df else 1)
     lines = ["# E28 concurrent load", "", "Latency per read transaction (vector lookup + query), ms; qps = completed reads per second.", "",
              "| strategy | writes/s | clients | total qps | " + " | ".join(f"{b} p50 / p95" for b in BUCKETS) + " |",
              "|---|---|---|---|" + "---|" * len(BUCKETS)]
@@ -185,6 +185,8 @@ def main(argv=None):
     ap.add_argument("--per-bucket", type=int, default=200)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--reps", type=int, default=1, help="repeat every cell; tags get _r<k> when > 1")
+    ap.add_argument("--shuffle", action="store_true", help="run cells in a seeded random order (E31)")
     a = ap.parse_args(argv)
     if a.smoke:
         a.strategies, a.clients, a.write_rates, a.duration, a.warmup, a.per_bucket = \
@@ -201,13 +203,21 @@ def main(argv=None):
             "rows": psql(f"SELECT count(*) FROM {a.schema}.docs;").strip(), "started": stamp}
     (out / "manifest.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     frames = []
-    for strat in [s.strip() for s in a.strategies.split(",")]:
-        for rate in [int(x) for x in a.write_rates.split(",")]:
-            for c in [int(x) for x in a.clients.split(",")]:
-                tag = f"{strat}_w{rate}_c{c}"
-                df = run_cell(tag, strat, a.schema, ranges, c, rate, n, a.duration, a.warmup)
-                df.to_csv(out / f"{tag}.csv.gz", index=False)
-                frames.append(df)
+    cells = [(strat, rate, c, r) for r in range(a.reps)
+             for strat in [s.strip() for s in a.strategies.split(",")]
+             for rate in [int(x) for x in a.write_rates.split(",")]
+             for c in [int(x) for x in a.clients.split(",")]]
+    if a.shuffle:
+        import random
+        random.Random(a.seed).shuffle(cells)
+    meta["order"] = [f"{s}_w{w}_c{c}_r{r}" for s, w, c, r in cells]
+    (out / "manifest.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    for i, (strat, rate, c, r) in enumerate(cells):
+        tag = f"{strat}_w{rate}_c{c}" + (f"_r{r}" if a.reps > 1 else "")
+        df = run_cell(tag, strat, a.schema, ranges, c, rate, n, a.duration, a.warmup)
+        df["rep"] = r; df["order"] = i
+        df.to_csv(out / f"{tag}.csv.gz", index=False)
+        frames.append(df)
     md = summarize(pd.concat(frames), a.duration)
     (out / "summary.md").write_text(md, encoding="utf-8")
     print(md)
