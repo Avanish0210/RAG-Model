@@ -48,6 +48,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | K12 | Partial per-tenant HNSW indexes match partitions on recall (within 0.01 everywhere, both models) at ≤ 1.5× their p95 where an index exists | E16, `robustness.md` H7 | ⚠️ H7 falsified on arctic <0.1% latency (0.94 vs 0.32 ms, no index used there) |
 | K13 | A half-precision exact scan keeps recall 1.000 and cuts exact latency 3-6×; its p95 stays < 10 ms for tenants up to 1% and reaches 100 ms at about 40-55k documents on this laptop | E16 Q3 and crossover | ⚠️ exploratory arm (added after tuning) |
 | K14 | On two held-out runs, size-aware choices and partitions-for-all serve 94-100% of tenants (recall ≥ 0.98, p95 ≤ B); the planner default serves 79-86%; a log-log fitted threshold rule does not beat Singhal's fixed ladder | E29, `decision_rule.md` | ✅ (H15 falsified; 2 runs, 1 embedder) |
+| K15 | Strategy latency rankings hold up to 16 concurrent clients (44/44 pairs); 50 inserts/s change partition and partial-index read p95 by < 5%; partial indexes saturate at about half the throughput of partitions | E30, `load_stats.md` | ⚠️ write effect confounded with fixed cell order; trickle writes only; one laptop |
 
 ## Reviewer's hit list
 
@@ -67,6 +68,18 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E30 — 2026-12-25 09:56 IST — Result: concurrent reads and writes (E28, H16, H17)
+
+Run `results/c3_load/20261225-084906` (08:49-09:50, no failures) on the tables of H-b `20261225-084310` (272,117 docs, nomic). Smoke `20261225-084740-smoke` passed first. 48 cells: 6 strategies × clients {1, 4, 8, 16} × inserts {0, 50/s by 2 writer clients}; achieved inserts 3,015-3,308 per cell (about 50/s over warm-up plus 60 s). Analysis `ragbench/c3_load_stats.py`; output `load_stats.md` and `summary.md` (force-added). p95 CIs: 1-second block bootstrap.
+
+- **H16 supported.** 44 strategy pairs differ ≥ 2× in p95 at 1 client; all 44 keep their order at 16 clients, every 95% CI of the 16-client ratio above 1 (smallest: halfvec vs exact in <0.1%, 1.5 [1.4, 1.6]). The single-client rankings in C3 hold under concurrency.
+- **H17 supported.** With 50 inserts/s at 8 clients, partition read p95 changes by −2.5% to +2.6% and partial-index p95 by −0.2% to +4.7% (largest CI upper bound +5.6%) in the groups below 10%.
+- **Caveat on H17 (found at analysis).** Cell order was fixed: each strategy ran its no-write cells first, then its write cells. The shared-index strategies got *faster* with writes (planner p95 0.68-0.93×, strict 0.74-1.03×), which writes cannot cause; a warmer cache in the second pass is the likely reason. The write effect is therefore confounded with order and may be understated by up to about 25% for strategies that touch the shared HNSW index. Partition and partial cells are less affected (0.97-1.10×). Also, 50 inserts/s for 70 s adds about 1% to the table: this tests steady trickle writes, not bulk loads or index rebuilds. A randomized-order rerun would remove the confound.
+- **Tails grow under load where the planner uses the shared index.** p95, no writes, 1 → 16 clients: strict ef 40 in <0.1% 83 → 306 ms; planner 0.1-1% 29 → 89 ms; partitions stay ≤ 6.1 ms in every group; halfvec in 1-10% 49 → 101 ms.
+- **Partial indexes scale worse than partitions (new, exploratory).** Saturation throughput (16 clients): partitions 5,183 reads/s, partial indexes 2,834, planner 915, strict 169, halfvec 263, exact 73. Partial-index p95 in 0.1-1% reaches 25.8 ms at 16 clients vs 5.3 ms for partitions. Likely cause (not tested): planning over 46 partial-index predicates on every query. This qualifies K12: partial indexes match partitions on recall and single-client latency, not under concurrency.
+- **Throughput flattens from 8 to 16 clients** for every strategy (e.g. partitions 4,048 → 5,183, exact 62 → 73) with 16 vCPUs given to the container while pgbench runs inside it.
+- **Paper.** New paragraph in §6, Threats "Hardware and load" bullet revised, K15 added; K12 qualified. Exploratory beyond H16/H17.
 
 ### E29 — 2026-12-25 08:48 IST — Result: size-based decision rule on held-out runs (E23, H15)
 
