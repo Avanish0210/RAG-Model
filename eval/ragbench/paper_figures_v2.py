@@ -27,22 +27,22 @@ def policy(corpus, model, target):
     return pd.concat([d, g])
 
 
-def scatter():
+def scatter(name="v2_source_bias", left=0.77):
     fig, axes = plt.subplots(1, 3, figsize=(3.45, 1.75), sharey=True)
     for ax, m in zip(axes, MODELS):
         d = pd.concat([pd.read_csv(RES / "calib_se" / r / "recall.csv") for r in runs("calib_se", m)])
         w = d[d.ef == 40].groupby(["tenant", "source"])["recall@10"].mean().unstack()
-        ax.plot([0, 1], [0, 1], color=MUTED, lw=0.7)
+        ax.plot([left, 1], [left, 1], color=MUTED, lw=0.7)
         for s, lab, col, mk in (("stored", "stored vectors", ORANGE, "s"), ("borrowed", "borrowed queries", BLUE, "o")):
             ax.scatter(w.own_eval, w[s], s=8, color=col, marker=mk, lw=0.3, edgecolor="white", label=lab, clip_on=False)
             NUM.append(f"scatter {m} {s}: mean {w[s].mean():.3f}, own {w.own_eval.mean():.3f}; above own {(w[s] > w.own_eval).mean():.3f}; min drawn {w[s].min():.3f}/{w.own_eval.min():.3f}; n={len(w)}")
-        ax.set(xlim=(0.77, 1.005), ylim=(0.55, 1.005), xticks=(0.8, 0.9, 1.0))
+        ax.set(xlim=(left, 1.005), ylim=(0.55, 1.005), xticks=(0.8, 0.9, 1.0))
         ax.set_title(m, loc="left")
     axes[0].set_ylabel("recall@10, calibration queries")
     axes[1].set_xlabel("recall@10, the tenant's own queries")
     fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=2, bbox_to_anchor=(0.55, 1.08), handletextpad=0.2)
     fig.tight_layout(w_pad=0.4)
-    save(fig, "v2_source_bias")
+    save(fig, name)
 
 
 POL = [("default ef 40", "default (ef 40)"), ("stored vectors", "stored vectors"), ("stored x4", "stored vectors ×4"), ("own log (50)", "own log, 50 queries"),
@@ -110,5 +110,6 @@ def tradeoff():
 if __name__ == "__main__":
     r = np.random.default_rng(2)
     scatter(); policies(r); tradeoff()
+    scatter("v3_source_bias", 0.74)
     (OUT / "v2_numbers.md").write_text("# Values drawn in the version-2 figures (ragbench.paper_figures_v2)\n\n" + "\n".join(f"- {x}" for x in NUM), encoding="utf-8")
     print("\n".join(NUM))

@@ -70,6 +70,14 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### Review 2 of version 2 and the fixed-setting result — 2026-12-26 — exploratory, against us
+
+The second review (`docs/paper/independent_review_2026-12-26_v2.md`, 6.5/10) points out that ef_search 320 for every tenant meets the goal in all twelve cases. Checked with `python -m ragbench.fixed_ef` -> `calib_analysis/fixed_ef.md`; no new runs.
+
+- **It holds.** Fixed 320: at least 95% of tenants in 12 of 12 cases, worst 96.6% [92.1, 100], mean 2.11 ms over the cases. Per-tenant borrowed: 12 of 12, worst 95.7%, 2.80 ms. Margin 4: 10 of 12, 3.09 ms. Borrowed is faster in 6 of 12 cases and reaches 100% in all six site cases.
+- **Leave one model out (my check, also after the results).** The smallest step that suffices for nomic and marco is 240; on arctic it gives 94.7% [89.5, 98.9] on the constructed tenants at 0.98, just short, and 95.5-98.9% elsewhere. With arctic among the two chosen models the value is 320, and it carries over to the third.
+- **Consequence for the paper (version 3):** say it in the abstract, contributions, Section V-D, Table V, discussion and conclusion. Borrowed queries are a way to find or check a setting, not a better setting.
+
 ### E49 and E50 results — 2026-12-26 — Third model: H35, H36, H37 held, H38 failed (the margin rival does as well); calibration takes 1 to 2 minutes (H39 held)
 
 Runs: `calib/20261226-{021733,023352,024944,030346}`, `calib_se/20261226-{031719,033124}`, `calib_cost/20261226-{034716,035234}`. Analysis `python -m ragbench.calib_e49` -> `calib_analysis/{e49,marco,se_marco,margin_marco}.md`.
