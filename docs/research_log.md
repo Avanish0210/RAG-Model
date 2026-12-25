@@ -70,6 +70,32 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E46 — 2026-12-25 — Result: which queries to calibrate on (E40; H27, H28, H30 supported, H29 falsified on arctic)
+
+Eight runs, all completed: arctic `20261225-170022, -170803, -171558, -172249`; nomic `20261225-173015, -174523, -180030, -181358` (`results/calib/`). Tables: `results/calib_analysis/{arctic,nomic}.md`. 95 (run, tenant) pairs with at least 50 own evaluation queries, of 440 indexed; the other 345 cannot be scored. Tenants are constructed by us. The four layouts share documents and queries, so the pairs are not fully independent and the intervals are somewhat too narrow.
+
+Arctic, target mean recall@10 0.95 on held-out own queries:
+
+| Policy | share of tenants meeting it | mean recall | ms |
+|---|---:|---:|---:|
+| default ef 40 | 0.211 [0.126, 0.295] | 0.934 | 0.42 |
+| stored vectors | 0.315 [0.242, 0.389] | 0.940 | 0.52 |
+| borrowed, one ef for all | 0.874 [0.800, 0.937] | 0.962 | 0.65 |
+| borrowed, per tenant | 0.973 [0.941, 0.996] | 0.977 | 1.48 |
+| own log (50 queries; 64 pairs) | 0.948 [0.924, 0.969] | 0.972 | 2.55 |
+| exact half precision | 1.000 (taken from E43) | 1.000 | 18.4 |
+
+ms = server time per query, median per tenant, then mean over tenants.
+
+- **H27 supported on the point estimate** (0.973 against the 0.95 bar). The interval starts at 0.941, so it is not shown with 95% confidence.
+- **H28 supported.** Stored vectors reach the target for 65.8 points [57.5, 73.9] fewer tenants than borrowed queries. Stored vectors overstate recall at ef 40 in every pair (mean +0.049).
+- **H29 falsified.** Per-tenant borrowed is 2.27x [1.62, 3.39] SLOWER than one borrowed ef for all, not 0.8x. It meets the target for more tenants (0.973 against 0.874), so it buys safety with time; it does not save time.
+- **H30 supported.** Borrowed recall is at or below own recall in 92.6% of pairs (mean -0.026).
+- **Target 0.98 (secondary).** Borrowed 0.957, stored 0.163, one borrowed ef 0.347, own log (50) 0.864.
+- **nomic: little to solve.** The default ef 40 already meets 0.95 for 97.9% of tenants; borrowed 99.6%, stored 98.6%. The gap borrowed minus stored is 0.010 [0.000, 0.028].
+- **Post hoc, against us** (`{arctic,nomic}_posthoc.md`, chosen after seeing the results): simply using ef 120 for every tenant meets 0.95 for 97.9% of arctic tenants at 0.90 ms, as good as per-tenant borrowed and faster. ef 240 gives 94.7% at 0.98 for 1.54 ms against 5.6 ms. Nobody knows the right fixed value in advance without some calibration, but this limits the claim: the choice of calibration queries matters much more than tuning each tenant separately. In the group above 30,000 documents borrowed meets 0.95 for only 87% of the 16 pairs.
+- **What the paper may claim from this:** calibrating on stored vectors is unsafe for arctic; queries borrowed from other tenants are a safe substitute here. It may not claim that per-tenant tuning is faster or needed.
+
 ### E45 — 2026-12-25 — Pre-registration: borrowed queries on tenants with real owners (Stack Exchange; nothing downloaded or run yet)
 
 Written while the E40 runs are in progress and before any E40 result was analysed. The user approved the download today.
