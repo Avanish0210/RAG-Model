@@ -70,6 +70,54 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E40 — 2026-12-25 — Pre-registration: does the calibration query source decide whether each tenant meets its recall target? (nothing run yet)
+
+**Problem.** Partitions remove the filter problem, but recall inside each partition still depends on ef_search and the embedder. An operator must pick ef_search for tenants that have few or no logged queries. Which queries should be used to pick it?
+
+**Setup.** Per-tenant partitions, pgvector defaults (m = 16, ef_construction = 64), HNSW on tenants with >= 1,000 documents. Embedders: arctic and nomic. BEIR layouts: seeds {1, 2}, s in {1.0, 1.2}, report queries only, with the 1,000-query cap raised so that more tenants have enough own queries. A second corpus with natural owners (Stack Exchange sites) needs a download and waits for the user's yes.
+
+**Policies.** ef ladder {40, 80, 120, 160, 240, 320, 480, 640}; pick the smallest ef whose one-sided 95% bootstrap lower bound of mean recall@10 on 50 calibration queries reaches the target; if none does, use the half-precision exact scan.
+- default: ef 40 everywhere.
+- stored: the tenant's own stored vectors as queries, self removed (what the pgvector-doctor README example does).
+- borrowed: queries of other tenants, run against this tenant.
+- borrowed-global: one ef for all tenants, chosen from pooled borrowed queries.
+- own-log: the tenant's own queries, disjoint from the evaluation queries (10 and 50).
+- exact half precision everywhere; oracle (picks on the evaluation queries; upper bound only).
+
+**Primary outcome.** Share of evaluated tenants whose mean recall@10 on held-out OWN queries is >= 0.95. Secondary: target 0.98; server latency; nDCG@10 where labels exist; calibration time. Only tenants with >= 50 own evaluation queries count in the primary outcome; the number excluded is reported. Tenants are the unit; CIs by bootstrap over tenants; borrowed queries come from the calibration half only.
+
+**Hypotheses (arctic is primary, nomic is reported beside it).**
+- H27: borrowed meets the target for at least 95% of tenants. Falsified below 95%.
+- H28: stored meets it for at least 20 percentage points fewer tenants than borrowed. Falsified if the gap is smaller.
+- H29: borrowed per tenant has median latency <= 0.8x borrowed-global at equal or better target share. If falsified, one global setting is enough, and we say so.
+- H30: borrowed recall is at or below own-query recall in at least 80% of tenants, so it errs on the safe side. Falsified below 80%. The natural-owner corpus is the hard test, because borrowed queries there are off-topic.
+
+**Known prior work, checked today.** Loh and Lee (arXiv 2611.07579) already show, for whole indexes, that tuning on data points overstates recall on real queries. RCheck (2608.25185, pgvector) adapts effort per embedding-space group from live queries. VADER (2609.38053) gives declarative recall for filtered search by changing the search algorithm. pgvector-doctor recommends ef_search per filter value. None of the text I read tests per-tenant calibration without a query log, or borrowed queries. The abstracts were read; the full papers must be read before the paper cites them.
+
+### E39 — 2026-12-25 — Pre-registration: exact against half precision on separately built tables (nothing run yet)
+
+Three compact tables from the same rows: full vectors only, half precision only, and both columns. Same queries, strategies interleaved per query in random order, one client.
+- H26: against the full-only table, half precision keeps recall@10 >= 0.999 and has p95 at least 2x lower for 1-10% tenants. Falsified otherwise. The review's cross-run estimate is about 1.7x, so failure is a real possibility.
+- Also reported: how much slower the exact scan is on the both-columns table than on the full-only table (the suspected cause of the 245 -> 482 ms shift).
+
+### E38 — 2026-12-25 — Pre-registration: prepared statements (nothing run yet)
+
+All earlier runs used a fresh plan per query. Arms on the same tables: custom plan, automatic (PREPARE once per session, then PostgreSQL decides), forced generic plan; for the shared table (B-tree + HNSW), partitions and partial indexes. Plans recorded from EXPLAIN (ANALYZE) EXECUTE. Automatic is repeated over several sessions with different query orders, because the first five calls set the choice.
+- H24: on the shared table the generic plan is one plan for every tenant size, and changes recall by at least 0.05 in some size group. Falsified if no group moves by 0.05.
+- H25: under a generic plan the per-tenant partial indexes are not used (a parameter cannot prove the index predicate), so p95 for 1-10% tenants rises at least 5x. Falsified otherwise.
+- Partitions: we expect recall within 0.01 of the custom plan.
+
+### E37 — 2026-12-25 15:16 IST — Exploratory pilot: query source and recall inside a tenant's own index (tuning data, not reportable)
+
+`ragbench/calib_pilot.py`, seed 0, TUNING queries, 16 tenants of 1,148-7,787 documents, 60 queries per source (8-60 own). Files: `results/calib_pilot/`. Tenant-mean recall@10 at ef_search 40:
+
+| Embedder | tenant's own queries | queries of other tenants | stored documents as queries |
+|---|---:|---:|---:|
+| arctic | 0.960 | 0.939 | 0.994 |
+| nomic | 0.999 | 0.985 | 0.998 |
+
+Arctic tenants below 0.95 at ef 40: 4 of 16 by own queries, 12 by borrowed, 0 by stored. At ef 80 no tenant is below 0.95 by any source. Reading (hypothesis only): stored documents hide the problem and borrowed queries err on the safe side. Limits: few own queries for most tenants, no large tenants, one layout. Nomic shows almost no problem at ef 40, so the effect depends on the embedder.
+
 ### E36 — 2026-12-25 14:39 IST — Result: tuned PostgreSQL memory (E35, H22, H23)
 
 Run `results/c3/20261225-143723` (11:39-14:37, settings verified 3GB / 64MB / 8GB before the run and reset to 128MB / 4MB / 4GB afterwards, no failures). Script `ragbench/c3_tuned.py`; output `results/c3_analysis/tuned_memory.md` (force-added). Recall and nDCG paired by tenant against the default-memory runs (CI: bootstrap over tenants); p95 pooled per group, cross-day, descriptive.
