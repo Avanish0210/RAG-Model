@@ -70,6 +70,13 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E51 plan — 2026-12-26 — exploratory: can borrowed queries check a given setting? And steadier averages
+
+Prompted by the third review (`docs/paper/independent_review_2026-12-26_v3.md`), which already reported the outcome of its own version of the check, so nothing here is a prediction. No new database runs. Fixed before running `python -m ragbench.calib_final`:
+
+- **Check.** For every scored (run, tenant) and every fixed step, 50 calibration queries of one source (stored, borrowed, own log) approve the step if the one-sided 95% bootstrap lower bound of mean recall reaches the target: the rule of the paper, applied to one step. Truth: the tenant's own evaluation queries. Reported for all eight steps, not only the favorable ones: number of settings that are truly too low, share of them wrongly approved, share of good ones approved. Intervals resample tenants, keeping all rows of a tenant together.
+- **Averages.** The same 2,000 draws per tenant for every policy (margins come from the same stored draws, the procedure from the same borrowed draws), 200 draws for pooled settings, instead of 50 and 10. The recorded outcomes of the pre-registered predictions keep their registered 50 draws.
+
 ### Review 2 of version 2 and the fixed-setting result — 2026-12-26 — exploratory, against us
 
 The second review (`docs/paper/independent_review_2026-12-26_v2.md`, 6.5/10) points out that ef_search 320 for every tenant meets the goal in all twelve cases. Checked with `python -m ragbench.fixed_ef` -> `calib_analysis/fixed_ef.md`; no new runs.
