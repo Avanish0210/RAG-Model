@@ -1,6 +1,6 @@
 """Build the paper from paper.txt into the authors' IEEE conference template (US letter). Standard library only.
 
-    python docs/paper/ieee/build.py <template.docx>     -> paper_named.docx and paper_anonymous.docx (double-blind copy)
+    python docs/paper/ieee_v2/build.py <template.docx>     -> paper_v2_named.docx and paper_v2_anonymous.docx (double-blind copy)
 """
 import re
 import struct
@@ -226,7 +226,7 @@ def main():
         body = d.build()
         x = z.read("word/document.xml").decode("utf-8")
         i, j = x.index("<w:body>") + 8, x.rindex("</w:body>")
-        out = HERE / f"paper_{'anonymous' if anon else 'named'}.docx"
+        out = HERE / f"paper_v2_{'anonymous' if anon else 'named'}.docx"
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as o:
             for f in z.namelist():
                 b = z.read(f)
