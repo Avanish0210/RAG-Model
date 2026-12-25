@@ -69,6 +69,14 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E34 — 2026-12-25 11:33 IST — Analysis: own-tenant-only recall (reviewer weakness W3)
+
+Descriptive re-analysis of existing runs (nomic E11, 4 runs; arctic E16 Zipf, 4 runs); no new runs. Script `ragbench/c3_own.py`; output `results/c3_analysis/own_tenant.md` (force-added). Per (run, tenant) mean recall@10 over own queries only vs over all queries (own + 10 probes), paired on tenant-runs with own queries (227 of 260 below 0.1%), 95% cluster bootstrap.
+
+- **Shared-index strategies look worse with probes.** Strict ef 40 below 0.1%: nomic 0.626 → 0.740 own-only (+0.105 [+0.088, +0.122]); arctic 0.553 → 0.657 (+0.095 [+0.076, +0.113]). 0.1-1%: +0.043 and +0.054. Post-filter (iterative scan off) +0.115 / +0.105 but stays near 0.14. Likely reason: an own query lies near its collection's documents, and a random tenant slice holds some of them, so the graph search reaches tenant rows sooner than for a probe from an unrelated collection.
+- **Strategies that do not depend on the shared graph barely move:** planner, partitions, partial indexes ≤ +0.008; exact and halfvec 1.000 either way.
+- **Effect on claims.** The direction and order of magnitude of every C3 finding stand (own-only strict recall 0.66-0.74 for the smallest tenants is still far below partitions' 1.000), but the headline loss is overstated by about 0.1 for tenants that only query their own content. Abstract and Threats now give both numbers. K1-type claims keep the all-query numbers as primary because they were pre-registered.
+
 ### E33 — 2026-12-25 11:32 IST — Result: write effect with corpus-row inserts (E32, H20, H21)
 
 Run `results/c3_load/20261225-104650` (10:47-11:31, 36 cells in seeded random order, `write_source: docs`, no failures); analysis `c3_load_stats --e31` relabelled to `e32_stats.md` (force-added). Ratios are read p95 with 50 inserts/s over without, 8 clients, pooled over 3 repetitions, 95% block-bootstrap CI.
