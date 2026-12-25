@@ -70,6 +70,29 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E47 — 2026-12-26 — Result: borrowed queries on real Stack Exchange sites (E45; H31, H32, H33 supported, H34 falsified)
+
+Four runs, all completed: arctic `20261226-000507, -001235`; nomic `20261226-002000, -003327` (`results/calib_se/`). Tables: `results/calib_analysis/{se_arctic,se_nomic}.md` and `*_posthoc.md`. 89 sites, 498,424 question bodies, 1,001 to 43,546 per site, none left out; 300 held-out own queries per site and repetition. CIs over the 89 sites after averaging the two repetitions.
+
+Share of sites whose mean recall@10 on own held-out queries reaches the target (ms = server time per query, median per site, then mean over sites):
+
+| Policy | arctic 0.95 | ms | arctic 0.98 | ms | nomic 0.95 | nomic 0.98 |
+|---|---:|---:|---:|---:|---:|---:|
+| default ef 40 | 0.624 [0.522, 0.725] | 0.33 | 0.124 | 0.33 | 0.961 | 0.646 |
+| stored vectors | 0.624 [0.528, 0.720] | 0.34 | 0.130 | 0.38 | 0.961 | 0.668 |
+| own log (50) | 0.984 [0.975, 0.992] | 0.56 | 0.968 | 1.25 | 0.997 | 0.972 |
+| borrowed, one ef for all | 0.961 [0.921, 0.994] | 0.63 | 0.957 | 1.03 | 1.000 | 1.000 |
+| borrowed, per site | 1.000 [0.999, 1.000] | 1.71 | 1.000 | 3.60 | 1.000 | 1.000 |
+
+- **H31 supported** (1.000 against the 0.95 bar), also by its interval.
+- **H32 supported.** Stored vectors reach 0.95 for 37.5 points [27.5, 47.5] fewer sites; at 0.98 the gap is 87.0 points [80.0, 93.1]. Calibrating on stored vectors did no better than the default, because stored vectors overstate recall in every site (mean +0.049).
+- **H33 supported.** Borrowed recall at ef 40 is at or below own recall in 98.9% of sites (mean -0.076). Off-topic queries are harder, so the method errs on the safe side.
+- **H34 falsified.** Per-site borrowed costs 3.07x [1.97, 4.32] the latency of an own log of 50 queries, not at most 1.5x. Off-topic queries demand more effort than needed. For the 4 site-repetitions above 30,000 documents it falls back to the exact scan about half of the time.
+- **nomic**: the default is nearly enough at 0.95 (0.961) but not at 0.98 (0.646); stored vectors do not repair that (0.668), borrowed do (1.000).
+- **Post hoc**: a fixed ef 120 gives the same as the borrowed global setting on arctic (0.961, 0.63 ms). The borrowed global setting is a way to find such a value without a log.
+- **Together with E46.** The robust finding on made-up and on real tenants is about the query source: stored vectors are unsafe, queries from other tenants are safe but conservative. One ef for everybody chosen on borrowed queries gave 0.874 (constructed tenants, arctic) and 0.961 (real sites, arctic); per-tenant borrowed gave 0.973 and 1.000 at 2.3 to 2.7 times the latency, still under 2 ms on average at 0.95.
+- **Limits.** One corpus sample; recall only, no relevance labels; both embedders were trained on such title-body pairs; largest sites left out; OneDrive was syncing in the background during the timing (the arms were interleaved in random order, so ratios are fair, absolute times may be slightly high).
+
 ### E46 — 2026-12-25 — Result: which queries to calibrate on (E40; H27, H28, H30 supported, H29 falsified on arctic)
 
 Eight runs, all completed: arctic `20261225-170022, -170803, -171558, -172249`; nomic `20261225-173015, -174523, -180030, -181358` (`results/calib/`). Tables: `results/calib_analysis/{arctic,nomic}.md`. 95 (run, tenant) pairs with at least 50 own evaluation queries, of 440 indexed; the other 345 cannot be scored. Tenants are constructed by us. The four layouts share documents and queries, so the pairs are not fully independent and the intervals are somewhat too narrow.
