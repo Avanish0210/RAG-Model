@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from . import config, datasets, manifest, metrics, retrieval
-from .embed import FakeEmbedder, OllamaEmbedder, embed_corpus_cached, _slug
+from .embed import FakeEmbedder, OllamaEmbedder, SbertEmbedder, embed_corpus_cached, _slug
 
 DEPTH = 200          # candidates kept per retriever; recall@100 needs >= 100
 FUSE_DEPTH = 100
@@ -25,6 +25,8 @@ ALPHA_GRID = [round(a / 10, 1) for a in range(11)]
 
 
 def make_embedder(kind: str, variant: str, model: str, url: str):
+    if model.startswith("sentence-transformers/") and kind != "fake":
+        return SbertEmbedder(model, variant)
     return FakeEmbedder(variant) if kind == "fake" else OllamaEmbedder(model, url, variant)
 
 

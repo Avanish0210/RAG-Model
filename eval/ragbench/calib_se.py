@@ -22,7 +22,7 @@ import psycopg
 import requests
 
 from . import calib, config
-from .embed import _slug, embed_corpus_cached
+from .embed import SbertEmbedder, _slug, embed_corpus_cached
 from .embed_beir import ParallelEmbedder
 
 REPO, REV = "flax-sentence-embeddings/stackexchange_title_body_jsonl", "a3d99bf21570ed043e19e41af46f3f19bf4e4bb6"
@@ -97,6 +97,8 @@ def load(a):
     cache = config.subdir("cache", "emb", "stackexchange", _slug(a.model))
     doc = ParallelEmbedder(a.model, config.OLLAMA_URL, "plain", batch_size=64)
     qry = ParallelEmbedder(a.model, config.OLLAMA_URL, a.query_variant, batch_size=64)
+    if a.model.startswith("sentence-transformers/"):
+        doc, qry = SbertEmbedder(a.model), SbertEmbedder(a.model, a.query_variant)
     qpath = cache / f"queries_{a.query_variant}_{hashlib.sha1(chr(10).join(qids).encode()).hexdigest()[:12]}.npy"
     if not qpath.exists():
         np.save(qpath, qry.embed(qtexts, "query"))

@@ -70,6 +70,38 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E49 — 2026-12-26 — Pre-registration: a third embedding model (nothing downloaded or run yet)
+
+**Why.** The review's item 3: only arctic shows a large effect, and both models were trained on Stack Exchange text. The user asked for a third model today. It also tests the margin rival of E48 on a model that had no part in choosing the margin.
+
+**Model, chosen before any result:** `sentence-transformers/msmarco-distilbert-cos-v5`, revision c598d92e340e735b82e5b73d7db135209b57b4b0, 768 dimensions, normalized for cosine. Its model card says it was trained on 500k (query, answer) pairs from MS MARCO Passages; it names no Stack Exchange data. Reasons: published training data, made for search with cosine similarity, small enough for this laptop. It is an older and weaker model than the other two. No other model is tried; if this one goes against us it stays in the paper.
+
+**Setup.** Same raw text (first 8,000 characters), no prefixes, the model's own 512-token limit, half-precision inference on the GPU with sentence-transformers. Everything else equals E40/E44 (constructed tenants, seeds 1 and 2, s 1.0 and 1.2) and E45 (89 sites, seeds 1 and 2): same documents, splits, ladder, policies, scoring. The margin and procedure definitions are those of E48.
+
+**Hypotheses (third model only).**
+- H35: stored vectors overstate recall at ef 40 in at least 90% of sites, and borrowed recall is at or below own recall in at least 80% of sites. Falsified if either fails.
+- H36: per-tenant borrowed reaches 0.95 for at least 95% of sites and at least 95% of scored constructed pairs. Falsified if either is below.
+- H37: at 0.98, stored vectors reach the target for at least 20 points fewer sites than borrowed queries. Falsified if the gap is smaller.
+- H38 (the rival): at 0.98 on the sites, borrowed queries reach the target for at least 2 points more sites than stored vectors with a margin of 4. Falsified otherwise. If it is falsified, the paper says that the margin does as well on this model.
+
+### E48 result — 2026-12-26 — A margin is a serious rival; the procedure works (exploratory)
+
+`python -m ragbench.calib_margin`, output `results/calib_analysis/margin.md`. Share meeting the target / time relative to per-tenant borrowed, arctic:
+
+| Policy | constructed 0.95 | constructed 0.98 | sites 0.95 | sites 0.98 |
+|---|---:|---:|---:|---:|
+| stored | 0.318 / 0.35 | 0.169 / 0.20 | 0.624 / 0.20 | 0.130 / 0.10 |
+| stored x2 | 0.908 / 0.81 | 0.558 / 0.47 | 0.911 / 0.29 | 0.669 / 0.16 |
+| stored x3 | 0.984 / 1.08 | 0.802 / 0.94 | 0.967 / 0.38 | 0.880 / 0.22 |
+| stored x4 | 0.984 / 1.23 | 0.933 / 0.99 | 0.987 / 0.46 | 0.936 / 0.26 |
+| borrowed | 0.975 / 1 | 0.953 / 1 | 1.000 / 1 | 1.000 / 1 |
+| procedure, no log | 0.975 / 1.00 | 0.953 / 1.00 | 1.000 / 1.02 | 1.000 / 1.02 |
+| procedure, with log | 0.964 / 1.33 | 0.898 / 0.72 | 0.985 / 0.34 | 0.967 / 0.35 |
+
+- **Expectation (a) held, narrowly.** No margin reaches 95% in all four arctic settings; x4 misses at 0.98 (93.3%, 93.6%). On the constructed tenants x4 is not distinguishable from borrowed (-2.0 points [-5.2, +0.9]); on the sites it is 6.4 points [3.0, 10.2] behind but takes a quarter of the time. The rival is good, and the paper must say so.
+- **What borrowed queries still offer:** no margin has to be guessed. The needed margin depends on model and target (x1 to x2 for nomic at 0.95, more than x4 for arctic at 0.98), and stored vectors alone do not show which.
+- **Expectation (b) held.** Without a log the procedure is almost the same as per-tenant borrowed (it is the maximum of the two choices). **Step 5 is not free:** switching to 50 own queries saves time but lowers the share, on the constructed tenants at 0.98 by 5.5 points [1.7, 9.9]. The paper's advice must say this.
+
 ### E48 — 2026-12-26 — Plan: stored vectors plus a safety margin, and the five-step procedure (exploratory, written before the calculation)
 
 **Why.** The second independent review (`docs/paper/independent_review_2026-12-26.md`) asks for a simple rival and for a test of the procedure the paper recommends. No new database runs: same raw files as E46 and E47, all four corpus-model settings, both targets.
