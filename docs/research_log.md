@@ -78,6 +78,8 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 **Setup.** Same raw text (first 8,000 characters), no prefixes, the model's own 512-token limit, half-precision inference on the GPU with sentence-transformers. Everything else equals E40/E44 (constructed tenants, seeds 1 and 2, s 1.0 and 1.2) and E45 (89 sites, seeds 1 and 2): same documents, splits, ladder, policies, scoring. The margin and procedure definitions are those of E48.
 
+**Checked after the download, before any run (2026-12-26).** `model.safetensors` 265,462,608 bytes, SHA-256 3083803a... equals the published value. The model's own limit is 384 tokens, not 512 as written above; we use its own limit, so longer texts are cut there. Speed test on 3,000 documents: 527 per second.
+
 **Hypotheses (third model only).**
 - H35: stored vectors overstate recall at ef 40 in at least 90% of sites, and borrowed recall is at or below own recall in at least 80% of sites. Falsified if either fails.
 - H36: per-tenant borrowed reaches 0.95 for at least 95% of sites and at least 95% of scored constructed pairs. Falsified if either is below.
