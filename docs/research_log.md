@@ -70,6 +70,20 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E49 and E50 results — 2026-12-26 — Third model: H35, H36, H37 held, H38 failed (the margin rival does as well); calibration takes 1 to 2 minutes (H39 held)
+
+Runs: `calib/20261226-{021733,023352,024944,030346}`, `calib_se/20261226-{031719,033124}`, `calib_cost/20261226-{034716,035234}`. Analysis `python -m ragbench.calib_e49` -> `calib_analysis/{e49,marco,se_marco,margin_marco}.md`.
+
+- **H35 held.** Sites, ef 40: stored 0.993, own 0.961, borrowed 0.836. Stored above own at 89 of 89 sites, borrowed below own at 89 of 89.
+- **H36 held.** Borrowed per tenant meets 0.95 for 97.6% [94.4, 99.9] of constructed pairs and 100% of sites. The first interval includes values below 95%.
+- **H37 held.** At 0.98 on the sites: borrowed 100%, stored 34.6%, gap 65.4 points [57.2, 73.7].
+- **H38 FAILED.** Stored vectors with margin 4 reach 0.98 at 99.5% of sites, 0.5 points behind borrowed, in 0.32x the time. On this model the simple rival is as good and faster on the sites. On the constructed tenants it is as good (98.8% against 97.6%) but 5.8x slower at 0.98 and 2.4x at 0.95.
+- **Constructed tenants, this model:** the effect is small. Stored meets 0.95 for 92.1% against 91.6% by default; borrowed 97.6%. Stored vectors overstate recall in 70% of pairs only (+0.009 on average).
+- **One borrowed setting for all:** 100% of sites at both targets (1.09 and 1.73 ms), faster than per-tenant (2.87 and 8.53 ms). Constructed: 91.6% and 81.7%.
+- **Price:** on the sites per-tenant borrowed takes 4.3x [2.2, 6.9] the time of own-log settings at 0.95 and 8.1x [4.7, 11.4] at 0.98. That is worse than with arctic.
+- **H39 held.** Calibrating all 89 sites with 50 borrowed queries each took 71.7 s (arctic) and 122.3 s (third model) of wall time; median 0.50 and 0.81 s per site, largest site 4.4 and 10.0 s; the exact scans are 55% and 62% of it.
+- **What the paper may claim:** stored vectors mislead with all three models on real sites. Per-tenant borrowed is the only log-free policy tested that brings at least 95% of tenants to the target in every one of the 12 combinations; the margin of 4 misses twice, narrowly (93.3% and 93.6%, arctic 0.98). It may not claim that borrowed queries beat a well-chosen margin in general. This 12-way summary was made after the results.
+
 ### E50 — 2026-12-26 — Pre-registration: what a complete calibration costs (written while the last E49 run was timing; not run yet)
 
 **Why.** The review's item 5: the paper gives no calibration cost. `ragbench/calib_cost.py` calibrates all 89 sites one after another as an operator would: for each site the exact top 10 of 50 borrowed queries (full-precision scan inside PostgreSQL), then the same queries at all eight settings. Client wall time, no warm-up, one connection. Models: arctic (384-d) and the third model (768-d), one pass each.

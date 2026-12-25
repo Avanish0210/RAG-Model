@@ -1,0 +1,20 @@
+{
+  "args": {
+    "model": "sentence-transformers/msmarco-distilbert-cos-v5",
+    "query_variant": "plain",
+    "seed": 1
+  },
+  "commit": "5e8d3be050d5774bb3f4a354f14ec2bca3e22498",
+  "wall_s": 122.33592830004636,
+  "n_queries": 50,
+  "efs": [
+    40,
+    80,
+    120,
+    160,
+    240,
+    320,
+    480,
+    640
+  ]
+}

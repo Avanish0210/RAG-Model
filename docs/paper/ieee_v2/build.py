@@ -11,7 +11,8 @@ from xml.sax.saxutils import escape
 
 HERE = Path(__file__).parent
 FIG = HERE.parent / "figures"
-ALT = {"p1_recall_by_size": "Line charts of recall by tenant size for two embedding models", "p2_recall_vs_ndcg": "Bar charts of recall loss and nDCG loss by tenant size",
+ALT = {"v2_source_bias": "Scatter plots of calibration recall against own-query recall per site for three models", "v2_policies": "Dot plots of the share of tenants meeting the target by policy, corpus and model", "v2_tradeoff": "Line charts of the share of tenants reaching 0.98 against server time for two models",
+       "p1_recall_by_size": "Line charts of recall by tenant size for two embedding models", "p2_recall_vs_ndcg": "Bar charts of recall loss and nDCG loss by tenant size",
        "p3_source_bias": "Scatter plots of calibration recall against own-query recall per site", "p4_policies": "Dot plots of the share of tenants meeting the target by policy",
        "p5_tradeoff": "Line charts of the share of tenants reaching 0.98 against server time"}
 
@@ -38,6 +39,7 @@ REFS = {
  "roargraph": "M. Chen, K. Zhang, Z. He, Y. Jing, and X. S. Wang, “RoarGraph: A projected bipartite graph for efficient cross-modal approximate nearest neighbor search,” *Proc. VLDB Endow.*, vol. 17, no. 11, pp. 2735–2749, 2024, doi: 10.14778/3681954.3681959.",
  "nomic": "Z. Nussbaum, J. X. Morris, B. Duderstadt, and A. Mulyar, “Nomic Embed: Training a reproducible long context text embedder,” accepted for *Trans. Mach. Learn. Res.*, 2024, arXiv:2402.01613.",
  "arctic": "L. Merrick, D. Xu, G. Nuti, and D. Campos, “Arctic-Embed: Scalable, efficient, and accurate text embedding models,” 2024, arXiv:2405.05374.",
+ "marco": "Sentence Transformers, “msmarco-distilbert-cos-v5,” Hugging Face model card, revision c598d92. [Online]. Available: https://huggingface.co/sentence-transformers/msmarco-distilbert-cos-v5",
  "beir": "N. Thakur, N. Reimers, A. Rücklé, A. Srivastava, and I. Gurevych, “BEIR: A heterogenous benchmark for zero-shot evaluation of information retrieval models,” 2021, arXiv:2104.08663.",
  "sedata": "Flax Sentence Embeddings, “stackexchange_title_body_jsonl,” 2021, Hugging Face dataset, from the Stack Exchange data dump of June 2021. [Online]. Available: https://huggingface.co/datasets/flax-sentence-embeddings/stackexchange_title_body_jsonl",
  "recallwhat": "D. Dimitropoulos and N. Mamoulis, “ANN search: Recall what matters,” 2026, arXiv:2606.04522.",
@@ -45,6 +47,28 @@ REFS = {
 }
 
 TABLES = {
+ "data": ("The two corpora of the calibration study", [84, 81, 81],
+          [["", "Constructed", "Stack Exchange"], ["Source", "Seven BEIR collections", "Public dump, June 2021"], ["Documents", "795,048", "498,424"], ["Tenants", "200 in each of 4 layouts", "89 sites"],
+           ["Indexed tenants", "440 (layout, tenant) pairs", "89"], ["Documents per indexed tenant, min / median / max", "1,000 / 2,095 / 205,985", "1,001 / 2,740 / 43,546"], ["Scored tenants", "95 pairs", "89"],
+           ["Evaluation queries per scored tenant", "50 to 300", "300"], ["Document", "Abstract, article, post or question", "Body of a question"], ["Median words per document", "10 to 237 by collection", "96"],
+           ["Query", "Benchmark query", "Title of another question"], ["Real owner and topic", "No", "Yes"], ["Relevance labels", "Yes", "No"]],
+          "Tenants with fewer than 1,000 documents have no index and are scanned exactly."),
+ "logfree": ("Tenants meeting the target (%) and mean time (ms), policies without a log", [44, 21, 21, 20, 20, 20, 21, 21, 20, 19, 19],
+          [["", "Def.", "St.", "×2", "×3", "×4", "One ef", "Per ten.", "ms ×4", "ms one", "ms per"], "Constructed",
+           ["arctic 0.95", "21.1", "31.5", "90.8", "98.4", "98.4", "87.4", "97.3", "1.95", "0.65", "1.48"],
+           ["arctic 0.98", "0.0", "16.3", "55.8", "80.2", "93.3", "34.7", "95.7", "5.72", "0.90", "5.63"],
+           ["nomic 0.95", "97.9", "98.6", "100", "100", "100", "97.9", "99.6", "2.14", "0.61", "0.71"],
+           ["nomic 0.98", "91.6", "94.7", "99.2", "99.6", "99.6", "91.6", "98.6", "5.81", "0.61", "2.78"],
+           ["marco 0.95", "91.6", "92.1", "98.1", "98.8", "98.8", "91.6", "97.6", "2.16", "0.64", "0.90"],
+           ["marco 0.98", "76.8", "90.5", "95.2", "98.7", "98.8", "81.7", "97.5", "11.58", "0.79", "2.35"],
+           "Stack Exchange",
+           ["arctic 0.95", "62.4", "62.4", "91.1", "96.7", "98.7", "96.1", "100", "0.77", "0.63", "1.71"],
+           ["arctic 0.98", "12.4", "13.0", "66.9", "88.0", "93.6", "95.7", "100", "0.93", "1.03", "3.60"],
+           ["nomic 0.95", "96.1", "96.1", "100", "100", "100", "100", "100", "1.01", "0.63", "0.94"],
+           ["nomic 0.98", "64.6", "66.8", "95.5", "100", "100", "100", "100", "1.06", "1.01", "2.05"],
+           ["marco 0.95", "73.6", "76.0", "96.5", "100", "100", "100", "100", "1.14", "1.09", "2.87"],
+           ["marco 0.98", "27.5", "34.6", "91.2", "98.8", "99.5", "100", "100", "2.78", "1.73", "8.53"]],
+          "Def.: default. St.: stored vectors. ×2 to ×4: stored vectors with a margin. One ef, per ten.: borrowed queries, one setting for all or one per tenant. The margin columns come from a separate random draw of calibration queries."),
  "lat": ("Server latency p95 (ms) by tenant size", [78, 42, 42, 42, 42],
          [["Option", "<0.1%", "0.1–1%", "1–10%", "≥10%"], "nomic",
           ["Exact scan", "7.4", "33.8", "245", "423"], ["Shared, iterative (forced)", "77.3", "63.0", "11.7", "3.9"], ["Planner’s choice", "6.3", "51.1", "12.7", "3.7"], ["Partition per tenant", "4.6", "4.6", "2.3", "2.5"], "arctic",
@@ -56,11 +80,11 @@ TABLES = {
           ["Partitions", "80.5–86.5", "67.0–78.5", "42.6–45.4", "33.5–36.4"], ["Planner", "69.5–79.5", "69.5–79.5", "35.0–36.8", "35.0–36.8"], ["Exact, half prec.", "97.0–97.5", "97.0–97.5", "57.6–77.7", "57.6–77.7"]],
          "Served: mean recall@10 at or above the target and p95 of at most 50 ms. Half precision was timed on a table that also held full-precision vectors, which slows it or leaves it unchanged."),
  "policy": ("Tenants meeting the target (%) and mean server time (ms), arctic", [70, 23, 21, 23, 21, 23, 21, 23, 21],
-         [["", "Constr. 0.95", "ms", "Constr. 0.98", "ms", "Sites 0.95", "ms", "Sites 0.98", "ms"],
+         [["", "Con. 0.95", "ms", "Con. 0.98", "ms", "Sites 0.95", "ms", "Sites 0.98", "ms"],
           ["Default (ef 40)", "21.1", "0.42", "0.0", "0.42", "62.4", "0.33", "12.4", "0.33"], ["Stored vectors", "31.5", "0.52", "16.3", "1.15", "62.4", "0.34", "13.0", "0.38"],
           ["Own log, 50 ᵃ", "94.8", "2.55", "86.4", "5.74", "98.4", "0.56", "96.8", "1.25"], ["Own logs, one ef", "86.1", "0.65", "42.7", "0.96", "91.0", "0.48", "80.3", "0.63"], ["Borrowed, one ef", "87.4", "0.65", "34.7", "0.90", "96.1", "0.63", "95.7", "1.03"],
-          ["Borrowed, per tenant", "97.3", "1.48", "95.7", "5.63", "100.0", "1.71", "100.0", "3.60"], ["Exact, half prec.", "100", "18.4", "100", "18.4", "100", "6.38", "100", "6.38"]],
-         "Constr.: constructed tenants; 0.95 and 0.98: targets. ᵃ On the constructed tenants only 64 of the 95 pairs have enough own queries, so these cells are not directly comparable. Time: median per tenant, then mean over tenants."),
+          ["Borrowed, per tenant", "97.3", "1.48", "95.7", "5.63", "100", "1.71", "100", "3.60"], ["Exact, half prec.", "100", "18.4", "100", "18.4", "100", "6.38", "100", "6.38"]],
+         "Con.: constructed tenants; 0.95 and 0.98: targets. ᵃ On the constructed tenants only 64 of the 95 pairs have enough own queries, so these cells are not directly comparable. Time: median per tenant, then mean over tenants."),
  "hyp": ("Predictions recorded before the runs", [168, 78],
          [["Prediction", "Outcome"],
           ["Forced generic plans lower recall by ≥ 0.05 in some size group", "Held (−0.298)"], ["Generic plans disable partial indexes, p95 ≥ 5× higher", "Held (213×, 1–10%)"],
@@ -68,8 +92,10 @@ TABLES = {
           ["Constructed: borrowed meets 0.95 for ≥ 95% of tenants", "Held (97.3%) ᵇ"], ["Constructed: stored meets it for ≥ 20 points fewer", "Held (65.8)"],
           ["Constructed: per-tenant takes ≤ 0.8× the time of one ef", "Failed (2.27×)"], ["Constructed: borrowed recall ≤ own recall in ≥ 80%", "Held (92.6%)"],
           ["Sites: borrowed meets 0.95 for ≥ 95% of sites", "Held (100%)"], ["Sites: stored meets it for ≥ 20 points fewer", "Held (37.5)"],
-          ["Sites: borrowed recall ≤ own recall in ≥ 80%", "Held (98.9%)"], ["Sites: borrowed takes ≤ 1.5× the time of own log", "Failed (3.07×)"]],
-         "Calibration predictions refer to arctic. ᵇ The 95% interval starts at 94%, so a value below 95% is not excluded."),
+          ["Sites: borrowed recall ≤ own recall in ≥ 80%", "Held (98.9%)"], ["Sites: borrowed takes ≤ 1.5× the time of own log", "Failed (3.07×)"],
+          ["marco, sites: stored overstates in ≥ 90%, borrowed ≤ own in ≥ 80%", "Held (100%, 100%)"], ["marco: borrowed meets 0.95 for ≥ 95% of tenants, both corpora", "Held (97.6%, 100%) ᵇ"],
+          ["marco, sites: stored meets 0.98 for ≥ 20 points fewer", "Held (65.4)"], ["marco, sites: borrowed ≥ 2 points above stored ×4 at 0.98", "Failed (0.5)"], ["Calibrating all 89 sites takes < 5 minutes", "Held (72 s, 122 s)"]],
+         "Calibration predictions refer to arctic unless marco is named. ᵇ The 95% interval starts at 94%, so a value below 95% is not excluded."),
 }
 AUTHORS = [("Avanish Pratap Singh", "avanish.23mim10017@vitbhopal.ac.in"), ("S. Devaraju", "pc.mim@vitbhopal.ac.in")]
 W = "http://purl.oclc.org/ooxml/drawingml/"
@@ -127,7 +153,7 @@ class Doc:
     def table(self, key):
         title, widths, rows, note = TABLES[key]
         self.p("tablehead", title, "<w:keepNext/>")
-        small = key == "policy"
+        small = key in ("policy", "logfree")
         sz = '<w:sz w:val="14"/><w:szCs w:val="14"/>' if small else ""
         line = lambda t: f'<w:{t} w:val="single" w:sz="4" w:space="0" w:color="auto"/>'
         x = ['<w:tbl><w:tblPr>' + f'<w:tblW w:w="{sum(widths)}pt" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>{line("top")}{line("bottom")}</w:tblBorders><w:tblLayout w:type="fixed"/>'
@@ -138,7 +164,7 @@ class Doc:
             cells = [(row, sum(widths), len(widths))] if isinstance(row, str) else [(c, w, 1) for c, w in zip(row, widths)]
             for j, (c, w, span) in enumerate(cells):
                 b = "<w:tcBorders>" + line("bottom") + "</w:tcBorders>" if head else ""
-                jc = "start" if j == 0 or key == "hyp" else "end"
+                jc = "start" if j == 0 or key in ("hyp", "data") else "end"
                 base = ("<w:b/><w:bCs/>" if head else "<w:i/><w:iCs/>" if span > 1 else "") + sz
                 keep = "<w:keepNext/>" if i < len(rows) - 1 or note else ""
                 x.append(f'<w:tc><w:tcPr><w:tcW w:w="{w}pt" w:type="dxa"/>{f"<w:gridSpan w:val={chr(34)}{span}{chr(34)}/>" if span > 1 else ""}{b}<w:vAlign w:val="{"bottom" if head else "center"}"/></w:tcPr>'
@@ -179,11 +205,11 @@ class Doc:
                 self.table(line[7:].strip())
             else:
                 self.p("BodyText", line)
-        self.p("Heading5", "Data Availability")
+        self.p("Heading5", "Data Availability", "<w:keepNext/>")
         self.p("BodyText", tag["avail"])
-        self.p("Heading5", "Acknowledgment")
+        self.p("Heading5", "Acknowledgment", "<w:keepNext/>")
         self.p("BodyText", tag["ack"])
-        self.p("Heading5", "References")
+        self.p("Heading5", "References", "<w:keepNext/>")
         for k in list(self.cited):
             self.p("references", REFS[k], '<w:ind w:start="17.70pt" w:hanging="17.70pt"/>')
         self.sect(2, last=True)

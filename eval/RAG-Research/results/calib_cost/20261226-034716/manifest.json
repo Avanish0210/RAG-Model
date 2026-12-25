@@ -1,0 +1,20 @@
+{
+  "args": {
+    "model": "snowflake-arctic-embed:33m",
+    "query_variant": "arctic",
+    "seed": 1
+  },
+  "commit": "5e8d3be050d5774bb3f4a354f14ec2bca3e22498",
+  "wall_s": 71.68477779999375,
+  "n_queries": 50,
+  "efs": [
+    40,
+    80,
+    120,
+    160,
+    240,
+    320,
+    480,
+    640
+  ]
+}
