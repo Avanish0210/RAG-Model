@@ -123,7 +123,7 @@ Without iterative scan, post-filtering the HNSW output returns almost nothing fo
 
 pgvector 1.0's default (strict order, ef_search 40) recovers part of this. The tiny group's recall rises to 0.631, and its under-fill falls to 17%. That is far from complete. Raising ef_search to 200, or switching to relaxed order, adds at most 0.03 for tenants under 1%. The scan is limited elsewhere: raising max_scan_tuples from 20,000 to 100,000 moves recall by less than 0.01 (E8).
 
-The exploratory 8× memory arm points to the binding limit. Multiplying the iterative scan's memory budget (work_mem × hnsw.scan_mem_multiplier) by eight lifts the tiny group's recall to 0.912 and removes under-fill. But p95 latency rises to 335 ms, 45 times that of exact search. This arm was added after the tuning runs (E8), and we report it as exploratory.
+The exploratory arm that raises both of the iterative scan's limits shows what binds. With max_scan_tuples at 100,000 and the memory budget (work_mem × hnsw.scan_mem_multiplier) eight times the default, the tiny group's recall rises to 0.912 and under-fill disappears. Either limit alone does not help: the tuple cap alone gives 0.709 in the same run, and a tuned server with 16 times the memory budget but the default tuple cap gives 0.694 (E36). But p95 latency rises to 335 ms, 45 times that of exact search. This arm was added after the tuning runs (E8), and we report it as exploratory.
 
 The forced 1.0 default is also slow for small tenants. Its median latency is 11.5 times exact for the tiny group (95% CI [11.3, 11.8]) and 4.3 times for the small group. An exact scan of a few thousand rows is cheaper than an iterative graph walk that must discard most of the nodes it visits.
 

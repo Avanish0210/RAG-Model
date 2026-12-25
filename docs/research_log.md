@@ -49,6 +49,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 | K13 | A half-precision exact scan keeps recall 1.000 and cuts exact latency 3-6×; its p95 stays < 10 ms for tenants up to 1% and reaches 100 ms at about 40-55k documents on this laptop | E16 Q3 and crossover | ⚠️ exploratory arm (added after tuning) |
 | K14 | On two held-out runs, size-aware choices and partitions-for-all serve 94-100% of tenants (recall ≥ 0.98, p95 ≤ B); the planner default serves 79-86%; a log-log fitted threshold rule does not beat Singhal's fixed ladder | E29, `decision_rule.md` | ✅ (H15 falsified; 2 runs, 1 embedder) |
 | K15 | Strategy latency rankings hold up to 16 concurrent clients (44/44 pairs); 50 corpus-row inserts/s raise read p95 by ≤ 2% for partitions and partial indexes and 3-13% for strategies on the shared table; partial indexes saturate at about half the throughput of partitions | E30 (read-only cells), E33 | ✅ trickle writes only; one laptop; first write runs withdrawn (E32) |
+| K16 | A tuned server (shared_buffers 3 GB, work_mem 64 MB, effective_cache_size 8 GB) changes no recall finding or latency ranking; the strict filter's small-tenant loss needs both a larger memory budget and a larger max_scan_tuples, and the tuned planner uses the shared index more often for 0.1-1% tenants | E36, `tuned_memory.md` | Supported (one seed, one model, exploratory) |
 
 ## Reviewer's hit list
 
@@ -68,6 +69,17 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 ---
 
 ## Entries
+
+### E36 — 2026-12-25 14:39 IST — Result: tuned PostgreSQL memory (E35, H22, H23)
+
+Run `results/c3/20261225-143723` (11:39-14:37, settings verified 3GB / 64MB / 8GB before the run and reset to 128MB / 4MB / 4GB afterwards, no failures). Script `ragbench/c3_tuned.py`; output `results/c3_analysis/tuned_memory.md` (force-added). Recall and nDCG paired by tenant against the default-memory runs (CI: bootstrap over tenants); p95 pooled per group, cross-day, descriptive.
+
+- **H22 falsified, on both conditions.** Strict ef 40 recall below 0.1% did not move: 0.697 → 0.694 (−0.003 [−0.007, +0.001]); 0.1-1% −0.002. Its p95 fell from 66.8 to 43.4 ms, so the gap to partitions (4.8 ms) closed from 14× to 9×.
+- **The binding limit is the tuple cap, not memory alone.** With 16× the iterative-scan memory budget, recall is unchanged. The max_scan_tuples 100k arm at default memory was also unchanged (0.709 in the same baseline run). Only both together (the mem8 arm) reach 0.91 (0.913 → 0.910 tuned), now at p95 158 ms instead of 307 ms. So two limits bind jointly; neither knob alone fixes the smallest tenants. This corrects the paper's wording that the memory arm "points to the binding limit": the arm raised both limits.
+- **H23 supported.** Exact, halfvec, partitions and partial indexes keep recall within 0.005 in every group; no p95 order swap among the 58 strategy pairs that differed ≥ 2× at baseline.
+- **Latency.** Shared-index p95 for 0.1% and below improved 35-50% (larger shared_buffers); exact 1-10% −25%, halfvec 1-10% −38%; partitions and partial indexes +0-28% (cross-day noise at a few ms). No ranking changes.
+- **Planner exposure grows.** With the tuned cost settings (effective_cache_size 8 GB) the planner sends 898 of 2744 queries in 0.1-1% to the shared index instead of 649 (+38%), and recall there falls 0.007 [0.003, 0.011]. Tuning makes the planner default's exposure worse, not better.
+- **Paper.** §4 memory-arm sentence corrected; Threats gains a tuned-server bullet. K16 added.
 
 ### E35 — 2026-12-25 11:38 IST — Pre-registration (exploratory): tuned PostgreSQL memory (reviewer weakness W6)
 
