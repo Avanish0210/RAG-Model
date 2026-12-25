@@ -70,6 +70,12 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E50 — 2026-12-26 — Pre-registration: what a complete calibration costs (written while the last E49 run was timing; not run yet)
+
+**Why.** The review's item 5: the paper gives no calibration cost. `ragbench/calib_cost.py` calibrates all 89 sites one after another as an operator would: for each site the exact top 10 of 50 borrowed queries (full-precision scan inside PostgreSQL), then the same queries at all eight settings. Client wall time, no warm-up, one connection. Models: arctic (384-d) and the third model (768-d), one pass each.
+
+- **H39:** calibrating all 89 sites takes less than 5 minutes for each model. Falsified otherwise. From the recorded query times I expect about 1 to 2 minutes, so this is a loose bound; the number itself is the result.
+
 ### E49 — 2026-12-26 — Pre-registration: a third embedding model (nothing downloaded or run yet)
 
 **Why.** The review's item 3: only arctic shows a large effect, and both models were trained on Stack Exchange text. The user asked for a third model today. It also tests the margin rival of E48 on a model that had no part in choosing the margin.
