@@ -118,6 +118,8 @@ Written while the E40 runs are in progress and before any E40 result was analyse
 
 **Known limits, written in advance.** One corpus sample, one laptop. Both embedders may have seen Stack Exchange title-body pairs in training; that would make these queries easier for them than unseen text, and it must be checked in their reports and stated.
 
+**Checked before any run of this experiment.** Both embedders were trained on Stack Exchange title-body pairs: the Arctic-Embed report (arXiv 2405.05374) names "StackExchange title-body" among its training sources, and the Nomic Embed report (arXiv 2402.01613) lists "StackExchange Title Body". So these questions are familiar text for both models, and titles may sit closer to stored bodies than unseen text would. That could make stored vectors look better than they would elsewhere, which works against H32. The first download attempt stopped on a network timeout and was resumed; every file is checked against its SHA-256.
+
 ### E44 — 2026-12-25 — E40 details fixed before its first reportable run
 
 - Query cap 10,000 per split (Quora test 10,000, ArguAna 984 report queries, and so on). The cap changes the query set, so the tenant layouts differ from the E11 runs with the same seeds. The tenants are still constructed by us from pooled public collections.
