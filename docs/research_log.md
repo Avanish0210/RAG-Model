@@ -78,6 +78,7 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 - Added baselines, before any result: one ef for all tenants from pooled own logs (what an operator with an overall log does) and from pooled stored vectors.
 - Exact half precision counts as recall 1.0 for the policies (E39, E43 measured 1.0000).
 - Runs: seeds 1 and 2, s = 1.0 and 1.2, arctic and nomic. Latency for every run, strictly serial, 30 queries per tenant.
+- Two timing faults were found and fixed in trial runs (seed 0, six tenants; kept in `results/calib_smoke/`, not results) and in a queue that was stopped before it wrote any result: at high ef_search the planner left the HNSW index, so the index arms now run with sequential scans off; and the query lookup table had no index, which triggered JIT compilation and added about 50 ms to every index timing. The script now indexes that table and stops if JIT appears in an index arm.
 - Known weakness: the evaluated tenants are those with at least 50 own evaluation queries, so they are larger than the average tenant. The count excluded is reported.
 
 ### E43 — 2026-12-25 16:30 IST — Result: exact against half precision on separate tables (E39; H26 falsified)
