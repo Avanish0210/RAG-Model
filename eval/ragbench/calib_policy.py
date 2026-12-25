@@ -11,11 +11,12 @@ import pandas as pd
 
 from . import config
 
+DIR = "calib"          # results folder of the runs; calib_se for the Stack Exchange runs
 DRAWS, BOOT, N_CAL, MIN_EVAL = 50, 200, 50, 50
 
 
 def matrices(run):
-    d = pd.read_csv(config.subdir("results", "calib") / run / "recall.csv")
+    d = pd.read_csv(config.subdir("results", DIR) / run / "recall.csv")
     m = {}
     for (t, s), g in d.groupby(["tenant", "source"]):
         m[int(t), s] = g.pivot(index="qid", columns="ef", values="recall@10").to_numpy()
@@ -38,7 +39,7 @@ def score(run, target, rng):
     """One row per (tenant, policy): expected outcome over the calibration draws."""
     m, size, efs = matrices(run)
     ten = [int(t) for t in size.index]
-    p = config.subdir("results", "calib") / run / "latency.csv"
+    p = config.subdir("results", DIR) / run / "latency.csv"
     lat = None
     if p.exists():
         x = pd.read_csv(p).groupby(["tenant", "ef"]).ms.median().unstack()
@@ -71,14 +72,18 @@ def score(run, target, rng):
 
 
 def main():
+    global DIR
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--dir", default="calib")
+    ap.add_argument("--by-tenant", action="store_true", help="the runs share their tenants: average a tenant's runs first (E45)")
     a = ap.parse_args()
+    DIR, unit = a.dir, ["tenant"] if a.by_tenant else ["run", "tenant"]
     rng, L = np.random.default_rng(40), [f"# Calibration policies ({a.out})", "", f"runs: {a.runs}", ""]
 
     def ci(df, col):
-        v = df.groupby(["run", "tenant"])[col].mean().to_numpy()
+        v = df.groupby(unit)[col].mean().to_numpy()
         b = v[rng.integers(0, len(v), (4000, len(v)))].mean(1)
         return f"{v.mean():.3f} [{np.percentile(b, 2.5):.3f}, {np.percentile(b, 97.5):.3f}]"
     for target in (0.95, 0.98):
@@ -86,7 +91,7 @@ def main():
         for r in a.runs.split(","):
             d, s, n = score(r, target, rng)
             parts.append(d)
-            safes += list(s.values())
+            safes += [(t if a.by_tenant else (r, t), *(x[0] for x in v)) for t, v in s.items()]
             total += n
         d = pd.concat(parts)
         d.to_csv(config.subdir("results", "calib_analysis") / f"{a.out}_{target}.csv", index=False)
@@ -96,13 +101,22 @@ def main():
             x = d[d.policy == p]
             L.append(f"| {p} | {len(x)} | {ci(x, 'met')} | {x.recall.mean():.3f} | {ci(x, 'ms') if x.ms.notna().all() else '-'} | {x.exact_share.mean():.2f} |")
         w = d.pivot(index=["run", "tenant"], columns="policy", values="met")
-        diff = (w["borrowed"] - w["stored vectors"]).to_numpy()
+        diff = (w["borrowed"] - w["stored vectors"]).groupby(level=unit).mean().to_numpy()
         b = diff[rng.integers(0, len(diff), (4000, len(diff)))].mean(1)
         L += ["", f"borrowed minus stored, paired: {diff.mean():+.3f} [{np.percentile(b, 2.5):+.3f}, {np.percentile(b, 97.5):+.3f}]", ""]
-    B, S, O = (np.array([s[i] for s in safes]) for i in range(3))
+        ms = d.groupby(["policy", *unit]).ms.mean().unstack("policy")
+        for other in ("borrowed, one ef for all", "own log (50)"):
+            if other in ms and ms[[other, "borrowed"]].notna().any().all():
+                x = ms[["borrowed", other]].dropna().to_numpy()
+                b = x[rng.integers(0, len(x), (4000, len(x)))].mean(1)
+                b = b[:, 0] / b[:, 1]
+                L += [f"latency ratio borrowed / {other} (ratio of means, {len(x)} units): {x[:, 0].mean() / x[:, 1].mean():.2f} "
+                      f"[{np.percentile(b, 2.5):.2f}, {np.percentile(b, 97.5):.2f}]", ""]
+    f = pd.DataFrame(safes, columns=["u", "B", "S", "O"]).groupby("u")[["B", "S", "O"]].mean()
+    B, S, O = (f[c].to_numpy() for c in "BSO")
     L += ["## Bias of each calibration source at ef 40 (source recall minus own recall, all available queries)", "",
-          f"borrowed: mean {np.mean(B[:, 0] - O[:, 0]):+.3f}; at or below own in {np.mean(B[:, 0] <= O[:, 0]):.1%} of pairs",
-          f"stored: mean {np.mean(S[:, 0] - O[:, 0]):+.3f}; at or below own in {np.mean(S[:, 0] <= O[:, 0]):.1%} of pairs"]
+          f"borrowed: mean {np.mean(B - O):+.3f}; at or below own in {np.mean(B <= O):.1%} of units",
+          f"stored: mean {np.mean(S - O):+.3f}; at or below own in {np.mean(S <= O):.1%} of units"]
     md = "\n".join(L)
     (config.subdir("results", "calib_analysis") / f"{a.out}.md").write_text(md, encoding="utf-8")
     print(md)
