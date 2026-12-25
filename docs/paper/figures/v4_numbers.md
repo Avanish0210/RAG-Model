@@ -1,0 +1,90 @@
+# Values drawn in the version-4 figures (ragbench.paper_figures_v4)
+
+- policies constructed arctic 0.95 default ef 40: 0.211 [0.126, 0.295] n=95 ms=0.416
+- policies constructed arctic 0.95 stored vectors: 0.323 [0.245, 0.404] n=95 ms=0.537
+- policies constructed arctic 0.95 stored x4: 0.982 [0.953, 1.000] n=95 ms=1.763
+- policies constructed arctic 0.95 own log (50): 0.948 [0.925, 0.968] n=64 ms=2.676
+- policies constructed arctic 0.95 borrowed, one ef for all: 0.874 [0.800, 0.937] n=95 ms=0.651
+- policies constructed arctic 0.95 borrowed: 0.973 [0.940, 0.996] n=95 ms=1.525
+- policies constructed arctic 0.98 default ef 40: 0.000 [0.000, 0.000] n=95 ms=0.416
+- policies constructed arctic 0.98 stored vectors: 0.163 [0.130, 0.200] n=95 ms=1.133
+- policies constructed arctic 0.98 stored x4: 0.934 [0.899, 0.965] n=95 ms=5.454
+- policies constructed arctic 0.98 own log (50): 0.861 [0.794, 0.916] n=64 ms=5.796
+- policies constructed arctic 0.98 borrowed, one ef for all: 0.347 [0.253, 0.442] n=95 ms=0.896
+- policies constructed arctic 0.98 borrowed: 0.954 [0.928, 0.974] n=95 ms=5.702
+- policies sites arctic 0.95 default ef 40: 0.624 [0.522, 0.719] n=89 ms=0.331
+- policies sites arctic 0.95 stored vectors: 0.624 [0.523, 0.719] n=89 ms=0.335
+- policies sites arctic 0.95 stored x4: 0.987 [0.966, 1.000] n=89 ms=0.771
+- policies sites arctic 0.95 own log (50): 0.985 [0.976, 0.992] n=89 ms=0.557
+- policies sites arctic 0.95 borrowed, one ef for all: 0.961 [0.916, 0.994] n=89 ms=0.627
+- policies sites arctic 0.95 borrowed: 1.000 [0.999, 1.000] n=89 ms=1.665
+- policies sites arctic 0.98 default ef 40: 0.124 [0.062, 0.191] n=89 ms=0.331
+- policies sites arctic 0.98 stored vectors: 0.130 [0.070, 0.197] n=89 ms=0.377
+- policies sites arctic 0.98 stored x4: 0.937 [0.901, 0.970] n=89 ms=0.939
+- policies sites arctic 0.98 own log (50): 0.965 [0.954, 0.975] n=89 ms=1.269
+- policies sites arctic 0.98 borrowed, one ef for all: 0.957 [0.912, 0.991] n=89 ms=1.040
+- policies sites arctic 0.98 borrowed: 1.000 [1.000, 1.000] n=89 ms=3.583
+- policies constructed nomic 0.95 default ef 40: 0.979 [0.947, 1.000] n=95 ms=0.610
+- policies constructed nomic 0.95 stored vectors: 0.986 [0.963, 1.000] n=95 ms=0.625
+- policies constructed nomic 0.95 stored x4: 1.000 [1.000, 1.000] n=95 ms=2.094
+- policies constructed nomic 0.95 own log (50): 0.999 [0.997, 1.000] n=64 ms=1.540
+- policies constructed nomic 0.95 borrowed, one ef for all: 0.979 [0.947, 1.000] n=95 ms=0.610
+- policies constructed nomic 0.95 borrowed: 0.995 [0.987, 1.000] n=95 ms=0.708
+- policies constructed nomic 0.98 default ef 40: 0.916 [0.853, 0.968] n=95 ms=0.610
+- policies constructed nomic 0.98 stored vectors: 0.947 [0.903, 0.982] n=95 ms=1.999
+- policies constructed nomic 0.98 stored x4: 0.996 [0.989, 1.000] n=95 ms=5.868
+- policies constructed nomic 0.98 own log (50): 0.993 [0.986, 0.998] n=64 ms=4.082
+- policies constructed nomic 0.98 borrowed, one ef for all: 0.916 [0.853, 0.968] n=95 ms=0.610
+- policies constructed nomic 0.98 borrowed: 0.986 [0.963, 1.000] n=95 ms=2.180
+- policies sites nomic 0.95 default ef 40: 0.961 [0.921, 0.994] n=89 ms=0.416
+- policies sites nomic 0.95 stored vectors: 0.961 [0.916, 0.994] n=89 ms=0.416
+- policies sites nomic 0.95 stored x4: 1.000 [1.000, 1.000] n=89 ms=1.015
+- policies sites nomic 0.95 own log (50): 0.996 [0.992, 1.000] n=89 ms=0.476
+- policies sites nomic 0.95 borrowed, one ef for all: 1.000 [1.000, 1.000] n=89 ms=0.626
+- policies sites nomic 0.95 borrowed: 1.000 [1.000, 1.000] n=89 ms=0.941
+- policies sites nomic 0.98 default ef 40: 0.646 [0.545, 0.736] n=89 ms=0.416
+- policies sites nomic 0.98 stored vectors: 0.668 [0.579, 0.755] n=89 ms=0.430
+- policies sites nomic 0.98 stored x4: 1.000 [1.000, 1.000] n=89 ms=1.065
+- policies sites nomic 0.98 own log (50): 0.973 [0.958, 0.985] n=89 ms=0.654
+- policies sites nomic 0.98 borrowed, one ef for all: 1.000 [1.000, 1.000] n=89 ms=1.015
+- policies sites nomic 0.98 borrowed: 1.000 [1.000, 1.000] n=89 ms=2.069
+- policies constructed marco 0.95 default ef 40: 0.916 [0.853, 0.968] n=95 ms=0.643
+- policies constructed marco 0.95 stored vectors: 0.921 [0.863, 0.969] n=95 ms=0.677
+- policies constructed marco 0.95 stored x4: 0.989 [0.967, 1.000] n=95 ms=2.056
+- policies constructed marco 0.95 own log (50): 0.987 [0.975, 0.996] n=64 ms=0.952
+- policies constructed marco 0.95 borrowed, one ef for all: 0.916 [0.853, 0.968] n=95 ms=0.643
+- policies constructed marco 0.95 borrowed: 0.977 [0.945, 0.999] n=95 ms=0.901
+- policies constructed marco 0.98 default ef 40: 0.768 [0.684, 0.853] n=95 ms=0.643
+- policies constructed marco 0.98 stored vectors: 0.907 [0.858, 0.951] n=95 ms=2.096
+- policies constructed marco 0.98 stored x4: 0.987 [0.967, 1.000] n=95 ms=11.773
+- policies constructed marco 0.98 own log (50): 0.937 [0.902, 0.966] n=64 ms=5.456
+- policies constructed marco 0.98 borrowed, one ef for all: 0.819 [0.740, 0.892] n=95 ms=0.788
+- policies constructed marco 0.98 borrowed: 0.976 [0.944, 0.998] n=95 ms=1.964
+- policies sites marco 0.95 default ef 40: 0.736 [0.646, 0.826] n=89 ms=0.446
+- policies sites marco 0.95 stored vectors: 0.762 [0.675, 0.842] n=89 ms=0.463
+- policies sites marco 0.95 stored x4: 1.000 [1.000, 1.000] n=89 ms=1.143
+- policies sites marco 0.95 own log (50): 0.990 [0.981, 0.997] n=89 ms=0.666
+- policies sites marco 0.95 borrowed, one ef for all: 1.000 [1.000, 1.000] n=89 ms=1.089
+- policies sites marco 0.95 borrowed: 1.000 [1.000, 1.000] n=89 ms=2.929
+- policies sites marco 0.98 default ef 40: 0.275 [0.191, 0.371] n=89 ms=0.446
+- policies sites marco 0.98 stored vectors: 0.345 [0.262, 0.429] n=89 ms=0.595
+- policies sites marco 0.98 stored x4: 0.995 [0.988, 1.000] n=89 ms=2.633
+- policies sites marco 0.98 own log (50): 0.970 [0.960, 0.979] n=89 ms=1.068
+- policies sites marco 0.98 borrowed, one ef for all: 1.000 [1.000, 1.000] n=89 ms=1.702
+- policies sites marco 0.98 borrowed: 1.000 [1.000, 1.000] n=89 ms=8.538
+- tradeoff constructed arctic stored vectors: 1.133 ms, 0.163
+- tradeoff constructed arctic stored x4: 5.454 ms, 0.934
+- tradeoff constructed arctic borrowed, one ef for all: 0.896 ms, 0.347
+- tradeoff constructed arctic borrowed: 5.702 ms, 0.954
+- tradeoff sites arctic stored vectors: 0.377 ms, 0.130
+- tradeoff sites arctic stored x4: 0.939 ms, 0.937
+- tradeoff sites arctic borrowed, one ef for all: 1.040 ms, 0.957
+- tradeoff sites arctic borrowed: 3.583 ms, 1.000
+- tradeoff constructed marco stored vectors: 2.096 ms, 0.907
+- tradeoff constructed marco stored x4: 11.773 ms, 0.987
+- tradeoff constructed marco borrowed, one ef for all: 0.788 ms, 0.819
+- tradeoff constructed marco borrowed: 1.964 ms, 0.976
+- tradeoff sites marco stored vectors: 0.595 ms, 0.345
+- tradeoff sites marco stored x4: 2.633 ms, 0.995
+- tradeoff sites marco borrowed, one ef for all: 1.702 ms, 1.000
+- tradeoff sites marco borrowed: 8.538 ms, 1.000

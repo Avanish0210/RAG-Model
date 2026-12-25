@@ -70,6 +70,15 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E51 result — 2026-12-26 — exploratory
+
+`python -m ragbench.calib_final` -> `calib_analysis/final.md`, `final_policies.csv`, `final_check.csv`; figures `ragbench.paper_figures_v4`. Paper version 4 (`docs/paper/ieee_v4/`, 9 pages).
+
+- **Check, default setting:** 679 of 1,638 cases are too low. Wrongly approved: stored 75.3% [71.1, 79.4], borrowed 0.2% [0.0, 0.3], own log 2.4%. Good ones approved: 95.7%, 17.6%, 71.3%.
+- **Sites, all eight steps:** 734 too low; stored approves 85.8%, borrowed under 0.01%.
+- **Limits:** very strict (26.8% of good cases rejected at 320, arctic, sites, 0.98). On the constructed tenants borrowed queries approve 320 in 61.6% of the 7 cases where it is too low; these belong to three tenants, two of them with more than 135,000 documents.
+- **Averages:** per-tenant borrowed 2.73 ms over the twelve cases (2.80 with 50 draws), margin 4 3.05 ms, fixed 320 unchanged at 2.11 ms. No conclusion changes. Margin over borrowed for marco, constructed: 2.3 and 6.0 times, now consistent with Table V.
+
 ### E51 plan — 2026-12-26 — exploratory: can borrowed queries check a given setting? And steadier averages
 
 Prompted by the third review (`docs/paper/independent_review_2026-12-26_v3.md`), which already reported the outcome of its own version of the check, so nothing here is a prediction. No new database runs. Fixed before running `python -m ragbench.calib_final`:
