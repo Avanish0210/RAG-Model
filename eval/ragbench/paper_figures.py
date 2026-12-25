@@ -95,7 +95,7 @@ def recall_vs_ndcg(rng):
 def runs_of(folder, variant):
     import json
     return [p.parent.name for p in sorted((RES / folder).glob("*/manifest.json"))
-            if json.loads(p.read_text())["args"]["query_variant"] == variant]
+            if (a := json.loads(p.read_text())["args"])["query_variant"] == variant and "msmarco" not in a["model"]]
 
 
 def source_scatter():
