@@ -62,24 +62,23 @@ def main():
     sizes = psql(build).split()
     print("table bytes", sizes, flush=True)
     seq, script = [], []
-    for rep in range(-1, a.reps):                                  # rep -1 warms the cache and is discarded
+    for rep in range(a.reps):
         for i in rng.permutation(len(pick)):
             q, t = pick[i]
             for arm in rng.permutation(list(ARMS)):
                 sql = ARMS[arm].format(t=int(t), q=c3.vec_literal(qmat[qidx[q]]))
                 seq.append((rep, int(i), str(arm)))
-                script.append("\\echo @@E\nEXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) " + sql + ";\n\\echo @@R\n" + (sql + ";" if rep == 0 else ""))
-    blocks = psql("\n".join(script) + "\n").split("@@E\n")[1:]
+                script.append("\\echo @@R\n" + sql + ";\n\\echo @@E\nEXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) " + sql + ";")  # untimed first, as in c3.run
+    blocks = psql("\n".join(script) + "\n").split("@@R\n")[1:]
     assert len(blocks) == len(seq)
     ms, rec, plans = defaultdict(list), {}, {}
     truth = {}
     for (rep, i, arm), b in zip(seq, blocks):
-        e, _, r = b.partition("@@R")
+        r, _, e = b.partition("@@E\n")
         j = json.loads(e)[0]
         q, t = pick[i]
-        if rep >= 0:
-            ms[i, arm].append(j["Planning Time"] + j["Execution Time"])
-            plans[i, arm] = c3.plan_kind(json.dumps(j["Plan"]))
+        ms[i, arm].append(j["Planning Time"] + j["Execution Time"])
+        plans[i, arm] = c3.plan_kind(json.dumps(j["Plan"]))
         if rep == 0:
             if i not in truth:
                 truth[i] = c3.exact_topk(mat, np.array(rows[t]), qmat[qidx[q]])[1]

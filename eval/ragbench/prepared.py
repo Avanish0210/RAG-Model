@@ -30,14 +30,15 @@ def session(layout, mode, jobs, lits, warm):
     for q, t in warm:                      # warms the cache with a plain statement, so the prepared one stays unused
         s.append(f"SELECT count(*) FROM (SELECT id FROM c3.{TABLE[layout]} WHERE tenant = {t} ORDER BY emb <=> '{lits[q]}' LIMIT 10) w;")
     for q, t in jobs:
-        s += [r"\echo @@E", f"EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) EXECUTE p('{lits[q]}', {t});",
-              r"\echo @@R", f"EXECUTE p('{lits[q]}', {t});"]
+        # rows first, timing second: the timed call finds its pages cached, as in the main study (c3.run)
+        s += [r"\echo @@R", f"EXECUTE p('{lits[q]}', {t});",
+              r"\echo @@E", f"EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) EXECUTE p('{lits[q]}', {t});"]
     r = subprocess.run(PSQL, input="\n".join(s) + "\n", capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         raise RuntimeError(r.stderr[-800:])
     out = []
-    for block in r.stdout.split("@@E\n")[1:]:
-        e, rows = block.split("@@R\n") if "@@R\n" in block else (block.split("@@R")[0], "")
+    for block in r.stdout.split("@@R\n")[1:]:
+        rows, e = block.split("@@E\n")
         j = json.loads(e)[0]
         out.append((j["Planning Time"] + j["Execution Time"], c3.plan_kind(json.dumps(j["Plan"])),
                     [float(x.rsplit("|", 1)[1]) for x in rows.splitlines() if "|" in x]))
@@ -77,9 +78,6 @@ def main():
     print(f"{len(pick)} queries, per bucket { {k: min(len(v), a.per_bucket) for k, v in by.items()} }", flush=True)
     arms = [(l, m, s) for l in a.layouts.split(",") for m in ("force_custom_plan", "auto", "force_generic_plan")
             for s in range(a.auto_sessions if m == "auto" else 1)]
-    for layout in a.layouts.split(","):                              # discarded pass: the smoke run showed cold-cache outliers
-        session(layout, "force_custom_plan", [(q, int(t)) for _, q, t in pick], lits, [])
-        print(f"  prewarmed {layout}", flush=True)
     res = []
     for n in rng.permutation(len(arms)):
         layout, mode, sess = arms[n]

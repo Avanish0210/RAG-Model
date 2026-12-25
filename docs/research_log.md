@@ -70,6 +70,15 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E41 — 2026-12-25 15:45 IST — E38 first run: recall result, and a latency flaw found before the rerun
+
+Run `results/prepared/20261225-154033-latency-invalid` (nomic, seed 1, s = 1.0; 1,200 queries, 300 per size group; 10,800 rows). Written before the latency rerun was started.
+
+- **Latency from this run is invalid and will not be reported.** The timed statement ran before the plain one, so the first touch of pages from disk was timed. The tables of the three layouts together (about 20 GB database) exceed the container's 11.5 GB of memory. Partition p95 for 0.1-1% tenants reads 101 ms here against 4.6 ms in the main runs. The main study runs each query once just before timing it. The scripts for E38 and E39 now do the same; nothing else changes.
+- **Recall and plans do not depend on caching.** Paired by query, clustered by tenant, generic minus custom plan on the shared table: tenants under 0.1% -0.298 [-0.321, -0.277], 0.1-1% -0.118 [-0.145, -0.095], larger groups 0. The generic plan sent every query to the shared HNSW index. This meets the H24 criterion (at least 0.05 in some group).
+- **Automatic mode never switched to the generic plan here** in any of 5 sessions per layout (240 queries each): plan shares after the fifth call match the custom plan's. So the loss needs a forced generic plan on these tables. The GitHub benchmark pgvector-tenant-recall reports a switch on its own table; we do not see it on ours.
+- Partitions: recall identical under both plans. Partial indexes under the generic plan: never used (B-tree on 100% of queries), recall 1.000. H25 (p95 at least 5x) is decided on the rerun only; the invalid run gave 4.0x.
+
 ### E40 — 2026-12-25 — Pre-registration: does the calibration query source decide whether each tenant meets its recall target? (nothing run yet)
 
 **Problem.** Partitions remove the filter problem, but recall inside each partition still depends on ef_search and the embedder. An operator must pick ef_search for tenants that have few or no logged queries. Which queries should be used to pick it?
