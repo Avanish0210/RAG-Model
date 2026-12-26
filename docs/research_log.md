@@ -105,6 +105,15 @@ After the review of version 6, on existing runs only. `python -m ragbench.full_r
 Ten largest hosts, mean of six cases: generated 93.3%, borrowed 97.0%, ef 320 95.0%, learned 83.6%.
 Version 6.1 restores two facts in the abstract (320 reaches 99.6% of the hosts; borrowed queries can fail for a very large tenant), adds ef 320 on the sites (99.3%, 1.63 ms) and the marco limits.
 
+### E59 — 2026-12-27 — results: a second question generator
+
+`python -m ragbench.calib_gen2 stats` -> results/transfer/gen2.md. All 43,800 documents gave a usable question. New builds, both generators scored on the same ones.
+- **H58 held:** second generator (SQuAD) on the hosts 96.1% [94.7, 97.4], 0.63 ms; first generator on the same builds 97.7% [96.9, 98.4], 0.71 ms; borrowed 99.7%, 0.87 ms.
+- **H59 held:** on the sites 99.7% [99.5, 99.9], 1.39 ms; first 99.3%, 1.19 ms; borrowed 100%, 3.25 ms.
+- **H60 held:** at least 95% in 11 of the 12 cases. It misses in the same case as the first, arctic at 0.98 on the hosts, and by more: 90.3% against 94.2%.
+- **H61 held:** second minus first -1.5 points [-2.6, -0.5] on the hosts, +0.5 [0.2, 0.8] on the sites.
+- Not favourable: for the ten largest hosts 91.7% (first 93.2%, borrowed 96.7%). The interval on the hosts reaches below 95%.
+
 ### E60 — 2026-12-26 — generated questions on the constructed tenants: plan, written before any question was generated for them
 
 **Why.** The main advice of version 6.3 (calibrate each tenant on generated questions) was formed after the results on hosts and sites were known. The constructed tenants are the third corpus of the paper and never had this test. They include the largest tenants (up to 205,985 documents) and tenants with mixed topics, where we expect trouble. Checked and not used instead: Amazon Shopping Queries with brands as tenants (only 31 US brands with at least 1,000 products, 12 to 17 of them with 50 queries of their own); English MFAQ with web domains as tenants (223 domains with at least 1,300 distinct answers, but the larger ones we looked at mostly hold machine-made question templates, such as train times); PGTuner (its public code needs its own hnswlib and cuML setup, names no licence, and uses the tenant's query vectors as input). No public query log of a real multi-tenant system was found.
