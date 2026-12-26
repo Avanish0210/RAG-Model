@@ -28,7 +28,9 @@ from .embed_beir import ParallelEmbedder
 REPO, REV = "flax-sentence-embeddings/stackexchange_title_body_jsonl", "a3d99bf21570ed043e19e41af46f3f19bf4e4bb6"
 SKIP = {"stackoverflow.com-Posts.jsonl.gz", "math.stackexchange.com.jsonl.gz", "small_stackexchanges.jsonl.gz"}
 RATE, SAMPLE_SEED, N_CAL, N_EVAL, TAU = 0.10, 7, 200, 300, 1000
-ROOT = config.subdir("datasets", "stackexchange")
+EXTRA = None                                                 # optional hook that adds query sources
+NAME, OUT = "stackexchange", "calib_se"                      # ragbench.calib_ms sets these for the MS MARCO hosts
+ROOT = config.subdir("datasets", NAME)
 
 
 def files():
@@ -94,7 +96,7 @@ def load(a):
         return [x["id"] for x in r], [x["text"] for x in r]
     ids, texts = read("docs.jsonl")
     qids, qtexts = read("queries.jsonl")
-    cache = config.subdir("cache", "emb", "stackexchange", _slug(a.model))
+    cache = config.subdir("cache", "emb", NAME, _slug(a.model))
     doc = ParallelEmbedder(a.model, config.OLLAMA_URL, "plain", batch_size=64)
     qry = ParallelEmbedder(a.model, config.OLLAMA_URL, a.query_variant, batch_size=64)
     if a.model.startswith("sentence-transformers/"):
@@ -116,7 +118,8 @@ def run(a):
     cal, ev = {}, {}
     for s in names:
         q = rng.permutation(np.flatnonzero(qsite == s))
-        cal[s], ev[s] = q[:N_CAL], q[N_CAL:N_CAL + N_EVAL]
+        nc = min(N_CAL, len(q) // 2)                            # 200 whenever a site has all 500 titles
+        cal[s], ev[s] = q[:nc], q[nc:nc + N_EVAL]
     pick = sorted(range(len(names)), key=lambda t: -(site == names[t]).sum())
     if a.max_tenants:
         pick = [pick[i] for i in np.linspace(0, len(pick) - 1, a.max_tenants).astype(int)]
@@ -130,10 +133,12 @@ def run(a):
         v = rng.choice(len(rows), N_CAL, replace=False)
         srcs[t] = {"own_cal": (qmat[cal[s]], None, [qids[i] for i in cal[s]]), "own_eval": (qmat[ev[s]], None, [qids[i] for i in ev[s]]),
                    "borrowed": (qmat[b], None, [qids[i] for i in b]), "stored": (X[t][v], v, [ids[rows[i]] for i in v])}
+    if EXTRA:
+        EXTRA(a, names, pick, srcs)
     with psycopg.connect(config.PG_DSN, autocommit=True) as c:
         c.execute(f"DROP SCHEMA IF EXISTS {calib.S} CASCADE")
         c.execute(f"CREATE SCHEMA {calib.S}")
-    out = config.subdir("results", "calib_smoke" if a.max_tenants else "calib_se", datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    out = config.subdir("results", "calib_smoke" if a.max_tenants else OUT, datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
     with ThreadPoolExecutor(4) as ex:
         built = dict(zip(pick, ex.map(lambda t: calib.build(config.PG_DSN, t, X[t], srcs[t], TAU), pick)))
     print(f"built {time.time() - t0:.0f}s", flush=True)
@@ -156,7 +161,7 @@ def run(a):
         print(f"timing {time.time() - t0:.0f}s", flush=True)
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     (out / "manifest.json").write_text(json.dumps({"args": vars(a), "commit": commit, "n_docs": len(ids), "sites": names, "build_s": built,
-                                                   "efs": calib.EFS, "rate": RATE, "sample_seed": SAMPLE_SEED, "revision": REV}, indent=2))
+                                                   "efs": calib.EFS, "rate": RATE, "sample_seed": SAMPLE_SEED, "revision": REV, "data": NAME}, indent=2))
     with psycopg.connect(config.PG_DSN, autocommit=True) as c:
         c.execute(f"DROP SCHEMA {calib.S} CASCADE")
     print(f"done {time.time() - t0:.0f}s -> {out}")
