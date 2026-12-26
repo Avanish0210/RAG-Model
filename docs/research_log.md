@@ -105,6 +105,23 @@ After the review of version 6, on existing runs only. `python -m ragbench.full_r
 Ten largest hosts, mean of six cases: generated 93.3%, borrowed 97.0%, ef 320 95.0%, learned 83.6%.
 Version 6.1 restores two facts in the abstract (320 reaches 99.6% of the hosts; borrowed queries can fail for a very large tenant), adds ef 320 on the sites (99.3%, 1.63 ms) and the marco limits.
 
+### E57 update — 2026-12-26: five complete strategies on the same draws (exploratory), paper 6.2
+
+Prompted by the review of version 6.1, after all results were known. `eval/ragbench/full_rule.py` now uses 2,000 random groups of 40 logged tenants (before: 200) and scores five strategies on the same groups. No new experiment was run. Output: `eval/RAG-Research/results/transfer/full_rule.md`.
+
+| Strategy | Hosts met | ms | Groups < 95% | Sites met | ms | Groups < 95% |
+|---|---|---|---|---|---|---|
+| Learned value | 97.2% | 0.67 | 18.0% | 96.6% | 0.97 | 36.2% |
+| Learned, generated for larger tenants (advice of 6.1) | 97.8% | 0.86 | 12.1% | 97.3% | 1.14 | 22.9% |
+| Generated for all | 97.7% | 0.69 | 13.3% | 99.3% | 1.20 | 0.8% |
+| Borrowed for all | 99.7% | 0.92 | 0.0% | 100% | 3.31 | 0.0% |
+| ef_search 320 for all | 99.6% | 1.24 | 0.0% | 99.3% | 1.63 | 2.5% |
+
+- Correction: paper 6.1 gave 97.1% (1.13 ms) for its advice on the sites, from 200 groups. With 2,000 groups it is 97.3% (1.14 ms). Version 6.2 uses the new values.
+- Generated questions for every tenant are at least about as good as the advice of 6.1, so 6.2 changes the advice. Against them: arctic at 0.98 on the hosts (94.0% here, 94.4% in the main analysis), a generator trained on MS MARCO, and a calibration per tenant.
+- Related work added: PGTuner (read in full text as arXiv:2508.17886v1; published in Proc. ACM Manag. Data 3(4), doi 10.1145/3749179, checked at Crossref), VDTuner and Oyamada et al. 2020 (cited from PGTuner's description and Crossref data, not read in full). Settings learned from earlier data are therefore not claimed as new.
+- The full table of the 31 predictions moved to `docs/paper/ieee_v6/predictions.md`. The paper gives the counts per group and all five failures.
+
 ### E54 — 2026-12-26 — exploratory: spread between operators
 
 Asked for by the review of version 5 (its numbers: 17%, 23%, 36%). `python -m ragbench.transfer_spread` -> `results/transfer/spread.md`, 5,000 random groups per case, learned fixed value.

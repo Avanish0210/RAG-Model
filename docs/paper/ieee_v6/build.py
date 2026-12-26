@@ -1,6 +1,6 @@
 """Build the paper from paper.txt into the authors' IEEE conference template (US letter). Standard library only.
 
-    python docs/paper/ieee_v6/build.py <template.docx>     -> paper_v6_1_named.docx and paper_v6_1_anonymous.docx (double-blind copy)
+    python docs/paper/ieee_v6/build.py <template.docx>     -> paper_v6_2_named.docx and paper_v6_2_anonymous.docx (double-blind copy)
 """
 import re
 import struct
@@ -17,6 +17,9 @@ ALT = {"p1_recall_by_size": "Line charts of recall by tenant size for two embedd
        "v5_shift": "Dot plots of the share of tenants meeting the target when learned settings are moved to other tenants, corpora and models"}
 
 REFS = {
+ "pgtuner": "H. Duan, Y. Song, B. Yao, and A. Liang, “PGTuner: An efficient framework for automatic and transferable configuration tuning of proximity graphs,” *Proc. ACM Manag. Data*, vol. 3, no. 4, 2025, doi: 10.1145/3749179.",
+ "vdtuner": "T. Yang et al., “VDTuner: Automated performance tuning for vector data management systems,” in *Proc. IEEE ICDE*, 2024, pp. 4357–4369, doi: 10.1109/ICDE60146.2024.00332.",
+ "gmm": "R. S. Oyamada, L. C. Shimomura, S. Barbon Jr., and D. S. Kaster, “Towards proximity graph auto-configuration: An approach based on meta-learning,” in *Proc. ADBIS*, 2020, pp. 93–107, doi: 10.1007/978-3-030-54832-2_9.",
  "pgvector": "A. Kane et al., “pgvector: Open-source vector similarity search for Postgres,” version 1.0.0, 2026, GitHub repository. [Online]. Available: https://github.com/pgvector/pgvector",
  "hnsw": "Y. A. Malkov and D. A. Yashunin, “Efficient and robust approximate nearest neighbor search using hierarchical navigable small world graphs,” *IEEE Trans. Pattern Anal. Mach. Intell.*, vol. 42, no. 4, 2020, doi: 10.1109/TPAMI.2018.2889473.",
  "pqr": "W.-K. Loh and S. Lee, “Per-query recall guarantees for approximate nearest neighbor search in dynamic vector databases,” 2026, arXiv:2611.07579.",
@@ -75,25 +78,17 @@ TABLES = {
           ["Partitions", "99.0–100", "96.5–97.5", "78.9–100", "59.7–83.6"], ["Planner", "81.5–86.0", "81.5–86.0", "41.4–49.4", "41.4–49.4"], "arctic",
           ["Partitions", "80.5–86.5", "67.0–78.5", "42.6–45.4", "33.5–36.4"], ["Planner", "69.5–79.5", "69.5–79.5", "35.0–36.8", "35.0–36.8"], ["Exact, half prec.", "97.0–97.5", "97.0–97.5", "57.6–77.7", "57.6–77.7"]],
          "Served: mean recall@10 at or above the target and p95 of at most 50 ms. Half precision was timed on a table that also held full-precision vectors, which slows it or leaves it unchanged."),
- "hyp": ("Predictions recorded before the runs", [168, 78],
-         [["Prediction", "Outcome"],
-          ["Forced generic plans lower recall by ≥ 0.05 in some size group", "Held (−0.298)"], ["Generic plans disable partial indexes, p95 ≥ 5× higher", "Held (213×, 1–10%)"],
-          ["Half precision is ≥ 2× faster at p95 for 1–10% tenants", "Failed (1.19×)"],
-          ["Constructed: borrowed meets 0.95 for ≥ 95% of tenants", "Held (97.3%) ᵇ"], ["Constructed: stored meets it for ≥ 20 points fewer", "Held (65.8)"],
-          ["Constructed: per-tenant takes ≤ 0.8× the time of one ef", "Failed (2.27×)"], ["Constructed: borrowed recall ≤ own recall in ≥ 80%", "Held (92.6%)"],
-          ["Sites: borrowed meets 0.95 for ≥ 95% of sites", "Held (100%)"], ["Sites: stored meets it for ≥ 20 points fewer", "Held (37.5)"],
-          ["Sites: borrowed recall ≤ own recall in ≥ 80%", "Held (98.9%)"], ["Sites: borrowed takes ≤ 1.5× the time of own log", "Failed (3.07×)"],
-          ["marco, sites: stored overstates in ≥ 90%, borrowed ≤ own in ≥ 80%", "Held (100%, 100%)"], ["marco: borrowed meets 0.95 for ≥ 95% of tenants, both corpora", "Held (97.6%, 100%) ᵇ"],
-          ["marco, sites: stored meets 0.98 for ≥ 20 points fewer", "Held (65.4)"], ["marco, sites: borrowed ≥ 2 points above stored ×4 at 0.98", "Failed (0.5)"], ["Calibrating all 89 sites takes < 5 minutes", "Held (72 s, 122 s)"],
-          ["Hosts: regression serves ≥ 95% of new tenants on average, ≥ 92% in each case", "Held (96.5%, 95.2%)"], ["Hosts: regression faster than borrowed in ≥ 5 of 6, mean ratio ≥ 1.5", "Held (6, 1.55)"],
-          ["Hosts: regression clearly faster than one learned value in ≥ 4 of 6", "Failed (3)"], ["Hosts: generated less strict than borrowed, ≥ 95% in fewer than 6 of 6", "Held (5)"],
-          ["Hosts, larger tenants: regression serves < 95% on average", "Held (88.6%)"], ["Hosts, larger tenants: borrowed ≥ 95%, above regression in ≥ 4 of 6", "Held (99.5%, 6)"],
-          ["Hosts, too-low defaults: borrowed approves < 2%, stored > 50%", "Held (0.0%, 89.6%)"], ["Hosts, good defaults: borrowed approves < 50%", "Held (11.7%)"],
-          ["One learned value serves < 95% after a change of corpus (one direction) and of model", "Held (93.6%, 92.2%)"],
-          ["Sites: generated serves ≥ 95% of sites on average", "Held (99.2%)"], ["Sites: generated serves fewer than borrowed, in less time", "Held (100%; 1.20, 3.31 ms) ᶜ"],
-          ["16 clients: learned value ≥ 1.4× the throughput of 320, higher in ≥ 5 of 6", "Held (1.56×, 5)"], ["16 clients: learned value ≥ 1.1× the throughput of borrowed", "Held (1.16×)"],
-          ["16 clients: p95 of the learned value ≤ 0.75× that of 320", "Held (0.54×)"]],
-         "The first three refer to Section IV. Predictions for constructed tenants and sites refer to arctic unless marco is named, those for hosts to all six cases. ᵇ The 95% interval starts at 94%, so a value below 95% is not excluded. ᶜ Two predictions. Outcomes are those of the registered analyses (50 draws for the first two corpora) and can differ slightly from the text."),
+ "whole": ("Complete strategies on the same draws: new tenants meeting the target (%), mean time (ms), groups below 95% (%)", [96, 25, 25, 25, 25, 25, 25],
+          [["", "Hosts", "ms", "Below", "Sites", "ms", "Below"],
+           ["Learned value", "97.2", "0.67", "18.0", "96.6", "0.97", "36.2"], ["Learned, larger: generated", "97.8", "0.86", "12.1", "97.3", "1.14", "22.9"],
+           ["Generated for all", "97.7", "0.69", "13.3", "99.3", "1.20", "0.8"], ["Borrowed for all", "99.7", "0.92", "0.0", "100", "3.31", "0.0"], ["ef 320 for all", "99.6", "1.24", "0.0", "99.3", "1.63", "2.5"]],
+          "Means over six cases, 2,000 random groups of 40 logged tenants each. Below: share of groups for which fewer than 95% of the other tenants meet the target. Only the first two rows use the logs. Values can differ slightly from the text because of other draws."),
+ "hyp": ("The 31 predictions: outcomes by group, and the five that failed", [92, 26, 128],
+         [["Group", "Held", "Failed prediction (result)"],
+          ["Plans and half precision (Section IV)", "2 of 3", "Half precision ≥ 2× faster at p95 for 1–10% tenants (1.19×)"], ["Constructed tenants, arctic", "3 of 4", "Per-tenant settings take ≤ 0.8× the time of one ef (2.27×)"],
+          ["Sites, arctic", "3 of 4", "Borrowed takes ≤ 1.5× the time of own log (3.07×)"], ["marco, and calibration time", "4 of 5", "Sites: borrowed ≥ 2 points above stored ×4 at 0.98 (0.5)"],
+          ["Hosts: learned and generated", "5 of 6", "Regression clearly faster than one learned value in ≥ 4 of 6 cases (3)"], ["Hosts: check, corpus and model change; sites: generated; load", "9 of 9", "None"]],
+         "The full list with all thresholds and outcomes is part of the material that will be released with the paper."),
 }
 AUTHORS = [("Avanish Pratap Singh", "avanish.23mim10017@vitbhopal.ac.in"), ("S. Devaraju", "pc.mim@vitbhopal.ac.in")]
 W = "http://purl.oclc.org/ooxml/drawingml/"
@@ -224,7 +219,7 @@ def main():
         body = d.build()
         x = z.read("word/document.xml").decode("utf-8")
         i, j = x.index("<w:body>") + 8, x.rindex("</w:body>")
-        out = HERE / f"paper_v6_1_{'anonymous' if anon else 'named'}.docx"
+        out = HERE / f"paper_v6_2_{'anonymous' if anon else 'named'}.docx"
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as o:
             for f in z.namelist():
                 b = z.read(f)
