@@ -55,12 +55,13 @@ def load(folder, run):
 
 
 def one(job):
-    folder, run, n_log, draws, seed = job
+    folder, run, n_log, draws, seed, by_size = job
     M, size, efs, T, L = load(folder, run)
     rng, n, K, rows = np.random.default_rng(seed), len(T), len(efs), []
     E = np.array([np.append(M[t, "own_eval"].mean(0), 1) for t in T])
     C = np.array([np.append(M[t, "own_cal"].mean(0), 1) for t in T])
-    if n_log >= n:
+    order = np.argsort([size[t] for t in T], kind='stable')
+    if n_log >= (n // 2 if by_size else n):
         return pd.DataFrame()
     has_gen = all((t, "generated") in M for t in T)
     for d in range(draws):
@@ -70,6 +71,8 @@ def one(job):
                       np.tile(np.log(efs), (n, 1))], -1)
         perm = rng.permutation(n)
         tr, te = perm[:n_log], perm[n_log:]
+        if by_size:                                                         # H44: logs from the smaller half, new = the larger half
+            tr, te = rng.permutation(order[:n // 2])[:n_log], order[n // 2:]
         G, h, A = ridge(F, pr(C[:, :K]))
         loo = np.stack([A[i] @ solve(G[tr].sum(0) - G[i], h[tr].sum(0) - h[i]) for i in tr])
         P = A[te] @ solve(G[tr].sum(0), h[tr].sum(0))
@@ -126,11 +129,12 @@ def main():
     ap.add_argument("--runs", default="", help="default: every run in the folder with latency.csv")
     ap.add_argument("--n-log", default="20,40")
     ap.add_argument("--draws", type=int, default=200)
+    ap.add_argument("--by-size", action="store_true", help="logged tenants from the smaller half, new tenants = the larger half")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     root = config.subdir("results", a.dir)
     runs = a.runs.split(",") if a.runs else sorted(p.parent.name for p in root.glob("*/latency.csv"))
-    jobs = [(a.dir, r, int(n), a.draws, 5200 + i) for i, r in enumerate(runs) for n in a.n_log.split(",")]
+    jobs = [(a.dir, r, int(n), a.draws, 5200 + i, a.by_size) for i, r in enumerate(runs) for n in a.n_log.split(",")]
     with ProcessPoolExecutor(8) as ex:
         D = pd.concat(ex.map(one, jobs), ignore_index=True)
     D["model"] = D.run.map({r: model_of(a.dir, r) for r in runs})
