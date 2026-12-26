@@ -99,6 +99,12 @@ Runs: `calib_se_gen/20261226-182700, -184540, -185736`; `calib_load/` three runs
 - Learned value 96.5% at 0.97 ms, ef 320 99.3% at 1.63 ms. A second calculation with separate code gave 99.2% (worst 98.6%) and 1.20 ms.
 - Descriptive, not predicted: larger half of the tenants 99.1% (sites) and 96.9% (hosts).
 
+### E57 — 2026-12-26 — exploratory: the whole advice as one system; version 6.1
+
+After the review of version 6, on existing runs only. `python -m ragbench.full_rule` -> `results/transfer/full_rule.md`: learned value for new tenants no larger than the largest of 40 random logged ones, generated questions for the others, 200 draws. Hosts 97.9% (worst case 97.4%), 0.87 ms, 12.7% of groups below 95%. Sites 97.1% (96.4%), 1.13 ms, 24.3% of groups below 95%. About 2.5% of the new tenants are larger than the logged ones.
+Ten largest hosts, mean of six cases: generated 93.3%, borrowed 97.0%, ef 320 95.0%, learned 83.6%.
+Version 6.1 restores two facts in the abstract (320 reaches 99.6% of the hosts; borrowed queries can fail for a very large tenant), adds ef 320 on the sites (99.3%, 1.63 ms) and the marco limits.
+
 ### E54 — 2026-12-26 — exploratory: spread between operators
 
 Asked for by the review of version 5 (its numbers: 17%, 23%, 36%). `python -m ragbench.transfer_spread` -> `results/transfer/spread.md`, 5,000 random groups per case, learned fixed value.
