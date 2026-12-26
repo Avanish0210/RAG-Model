@@ -1,6 +1,7 @@
 """E51 (exploratory, no new runs): every policy from the same 2,000 calibration draws, and borrowed queries as a check of a given setting.
 
     python -m ragbench.calib_final      -> results/calib_analysis/final_policies.csv, final_check.csv, final.md
+    python -m ragbench.calib_final --hosts    E53: the same on the MS MARCO hosts -> hosts_policies.csv, hosts_check.csv, hosts.md
 """
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -12,7 +13,7 @@ from . import calib_policy as cp
 from . import config
 
 DRAWS, POOLED = 2000, 200
-CORP = {"constructed": ("calib", ["run", "tenant"]), "sites": ("calib_se", ["tenant"])}
+CORP = {"constructed": ("calib", ["run", "tenant"]), "sites": ("calib_se", ["tenant"]), "hosts": ("calib_ms", ["tenant"])}
 TARGETS = (0.95, 0.98)
 OUT = config.subdir("results", "calib_analysis")
 
@@ -63,19 +64,19 @@ def one(job):
     return P, C
 
 
-def main():
+def main(corpora=("constructed", "sites"), name="final", workers=6, limit=None):
     from .paper_figures_v2 import MODELS, runs
-    jobs = [(c, m, i, r) for c, (f, _) in CORP.items() for m in MODELS for i, r in enumerate(runs(f, m))]
-    with ProcessPoolExecutor(6) as ex:
+    jobs = [(c, m, i, r) for c in corpora for m in MODELS for i, r in enumerate(runs(CORP[c][0], m)[:limit])]
+    with ProcessPoolExecutor(workers) as ex:
         res = list(ex.map(one, [(*j, k) for k, j in enumerate(jobs)]))
     P = pd.DataFrame(sum((r[0] for r in res), []), columns="corpus model target run tenant size policy met ms exact_share".split())
     C = pd.DataFrame(sum((r[1] for r in res), []), columns="corpus model target layout tenant ef source good approved".split())
-    P.to_csv(OUT / "final_policies.csv", index=False)
-    C.to_csv(OUT / "final_check.csv", index=False)
-    report(P, C)
+    P.to_csv(OUT / f"{name}_policies.csv", index=False)
+    C.to_csv(OUT / f"{name}_check.csv", index=False)
+    report(P, C, name)
 
 
-def report(P, C):
+def report(P, C, name="final"):
     rng = np.random.default_rng(52)
     ci = lambda v: f"[{np.nanpercentile(v, 2.5):.3f}, {np.nanpercentile(v, 97.5):.3f}]"
     L = [f"# E51: {DRAWS} calibration draws per tenant (exploratory, no new runs)", ""]
@@ -90,7 +91,7 @@ def report(P, C):
         o = w["ms"]["borrowed"] / w["ms"]["borrowed, one ef for all"].mean()
         L += ["", f"per tenant borrowed over pooled borrowed time: {o.mean():.2f}", ""]
     a = P.groupby(["policy", "corpus", "model", "target"]).agg(met=("met", "mean"), ms=("ms", "mean"))
-    L += ["## Over the twelve cases", "", "| policy | cases >= 95% | worst | mean ms |", "|---|---|---|---|"]
+    L += [f"## Over the {len(a.groupby(level=[1, 2, 3]))} cases", "", "| policy | cases >= 95% | worst | mean ms |", "|---|---|---|---|"]
     L += [f"| {p} | {(d.met >= .95).sum()} | {d.met.min():.3f} | {d.ms.mean():.3f} |" for p, d in a.groupby("policy")]
     L += ["", "# Check of a given setting", ""]
     C = C.assign(cl=C.corpus + C.layout.where(C.corpus == "constructed", 0).astype(str) + "/" + C.tenant.astype(str))
@@ -101,8 +102,8 @@ def report(P, C):
         with np.errstate(all="ignore"):
             return f"{int(s[0])} ({int((z[:, 0] > 0).sum())} tenants) | {s[1] / s[0] if s[0] else np.nan:.3f} {ci(b[:, 1] / b[:, 0]) if s[0] else ''} | {int(s[2])} | {s[3] / s[2]:.3f} {ci(b[:, 3] / b[:, 2])}"
     H = "| too low | wrongly approved | good | good approved |\n"
-    for c in (None, *CORP):
-        L += [f"## {c or 'all twelve cases'}", "", "| ef | source " + H + "|---|---|---|---|---|---|"]
+    for c in (None, *C.corpus.unique()):
+        L += [f"## {c or 'all cases'}", "", "| ef | source " + H + "|---|---|---|---|---|---|"]
         for ef in (*sorted(C.ef.unique()), "all"):
             for s in ("stored", "borrowed", "own_cal"):
                 d = C[(C.source == s) & ((C.ef == ef) | (ef == "all")) & ((C.corpus == c) | (c is None))]
@@ -110,12 +111,14 @@ def report(P, C):
         L.append("")
     L += ["## By case, ef 40 and 320", "", "| case | ef | source " + H + "|---|---|---|---|---|---|---|"]
     L += [f"| {c} {m} {g} | {ef} | {s} | {rates(d)} |" for (c, m, g, ef, s), d in C[C.ef.isin([40, 320])].groupby(["corpus", "model", "target", "ef", "source"], sort=False)]
-    (OUT / "final.md").write_text("\n".join(L), encoding="utf-8")
+    (OUT / f"{name}.md").write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L))
 
 
 if __name__ == "__main__":
     if "--report" in sys.argv:
         report(pd.read_csv(OUT / "final_policies.csv"), pd.read_csv(OUT / "final_check.csv"))
+    elif "--hosts" in sys.argv:
+        main(("hosts",), "hosts", workers=2, limit=1)
     else:
         main()

@@ -70,6 +70,42 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E53 plan — 2026-12-26 — where a learned setting stops working, and the version 4 check on the new hosts (written before running)
+
+No new database runs, except a second seed of the three host runs (started after the E52 score was known; it is a repetition, reported separately). What I had already seen when writing this: the E52 tables, including the share of hosts that each policy brings to the target.
+
+1. **Version 4 policies and check on the hosts** (`python -m ragbench.calib_final --hosts`, 2,000 draws). The check was exploratory in E51; here it is repeated on data that did not exist then.
+   - **H46:** of the defaults (ef 40) that are too low over the six host cases, borrowed queries approve less than 2% and stored vectors more than 50%.
+   - **H47:** borrowed queries approve fewer than half of the defaults that are good enough.
+2. **Shift map** (`python -m ragbench.transfer_ext`, 40 logged tenants, 200 draws): settings learned on tenants of one corpus and used on the other with the same model, and learned with one model and used with another on the same corpus. The learned methods are those of `transfer.py`, unchanged.
+   - **H48:** the learned fixed value brings fewer than 95% of tenants to the target on average in at least one of the two corpus directions, and on average over the model pairs too.
+3. **Guard by size** (exploratory, no prediction): tenants larger than the largest logged tenant get borrowed queries, all others the learned value. Evaluated in the random split and in the size split, on both corpora.
+4. **log(size) as a further input** of the regression (exploratory): does it repair the size split?
+
+### E52 result — 2026-12-26 — five of six predictions held, H42 failed
+
+Three runs on 130 hosts (`results/calib_ms/20261226-162312` marco, `-164421` arctic, `-165811` nomic), scored once: `results/transfer/ms_sites.md`, `ms_sites_by_size.md`. Data checks: 1,071,496 recall rows per run, no missing values, no duplicates, all five query sources for all 130 hosts. A separate script with its own code and random numbers (60 draws) gives the same shares within 0.5 points.
+
+Mean of six cases, 40 logged tenants:
+
+| policy | tenants meeting target | worst case | mean ms |
+|---|---|---|---|
+| transfer (regression) | 96.5% | 95.2% | 0.596 |
+| split | 96.4% | 95.1% | 0.635 |
+| learned fixed | 97.2% | 96.3% | 0.669 |
+| generated questions | 97.8% | 94.4% | 0.696 |
+| borrowed (version 4) | 99.7% | 99.5% | 0.908 |
+| ef 320 | 99.6% | 98.5% | 1.241 |
+| stored | 77.7% | 38.7% | 0.369 |
+| oracle | 100% | 100% | 0.513 |
+
+- **H40 held:** 96.5% on average, worst 95.2%.
+- **H41 held, narrowly for the ratio:** faster than borrowed in 6 of 6, mean ratio 1.545 (needed 1.5).
+- **H42 failed:** the interval of the time ratio learned fixed / transfer lies above 1 in 3 of 6 cases (1.14, 1.28, 1.37 at target 0.95; at 0.98 it includes 1 in all three). **As fixed in advance: learning one value from the logs is enough.**
+- **H43 held:** generated 97.8% against 99.7%, at least 95% in 5 of 6 cases (worst 94.4%). It is a strong rival that needs no log and no other tenant; the generator was trained on MS MARCO.
+- **H44 held:** logs from the smaller half, new tenants from the larger half: transfer 88.6%, learned fixed 86.4%.
+- **H45 held:** there borrowed brings 99.5% (worst 99.0%) and beats transfer in 6 of 6; 1.389 ms against 0.627. ef 320: 99.2%, 1.636 ms.
+
 ### E52 — 2026-12-26 — Pre-registration: learn the setting from tenants that have a log, use it for tenants that do not (new data downloading, not opened)
 
 **Why.** The reviews' main objection to version 4: fixed ef_search 320 does as well and is faster, though it is known only from the final results. Question: can an operator find a setting for a tenant without a log from the tenants that have one, without hindsight?
