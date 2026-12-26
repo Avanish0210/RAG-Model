@@ -70,6 +70,28 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E52 — 2026-12-26 — Pre-registration: learn the setting from tenants that have a log, use it for tenants that do not (new data downloading, not opened)
+
+**Why.** The reviews' main objection to version 4: fixed ef_search 320 does as well and is faster, though it is known only from the final results. Question: can an operator find a setting for a tenant without a log from the tenants that have one, without hindsight?
+
+**Method, frozen in `ragbench/transfer.py`.** 40 random tenants are "logged", the rest "new"; 200 draws. Every tenant is probed with 50 borrowed queries and 50 stored vectors. On the logged tenants log(1 - recall) from the log is regressed on both probes and log(ef). A safety shift is the smallest for which (misses + 1) / (N + 1) <= 5% on the logged tenants, using leave-one-tenant-out predictions. New tenants are scored on evaluation queries that no policy sees.
+- `split` fits on half of the logged tenants and chooses the shift on the other half. Only this form has the usual conformal argument, and only for exchangeable tenants and for recall measured on the log queries. `transfer` has no formal guarantee.
+- **The rival to beat is `fixed`: one ef learned from the same logs with the same risk test.** Others: version 4 borrowed, 320, stored, oracle.
+
+**How it was chosen (development, not evidence).** Nine feature sets were compared on the constructed and Stack Exchange tenants, so those results are optimistic. With this file on the 89 sites, 40 logged, mean of six cases: transfer 96.4% (worst 95.3%), 0.782 ms; fixed 96.9%, 0.910 ms; split 96.3%, 0.827 ms; borrowed 100%, 3.314 ms; 320 99.3%, 1.525 ms. With 20 logged tenants split always falls back to the exact scan, because 10 tenants cannot show a 5% risk. With logs only from the 44 smallest sites and new tenants from the 44 largest, every feature set missed the goal often (mean 67-82%), fixed included.
+
+**New data.** MS MARCO v2.1 (train and validation), revision a47ee7aae8d7d466ba15f9f0bfac3b3681087b3a, non-commercial research terms. Real Bing questions. Tenant = web host; documents = its distinct passages; own queries = questions with a passage of that host marked as selected. A host needs at least 1,000 sampled passages and 100 own queries, split in half (at most 200 calibration, 300 evaluation). The sampling rate and the number of hosts are fixed from counts only, before any embedding, to stay near 500,000 documents. Three models, two targets, one seed; a second seed if time allows.
+- **Known limits:** a host's passages are only those Bing returned for these questions, not the whole site. The third model was trained on MS MARCO, and the other two may have been. The logs are real questions, but the tenants are still built by us.
+
+**Predictions** (six cases = 3 models x 2 targets, 40 logged tenants; scored once)
+- **H40:** transfer brings on average at least 95% of new tenants to the target, and at least 92% in every case.
+- **H41:** it is faster than version 4 borrowed in at least 5 of 6 cases, with a mean time ratio of at least 1.5.
+- **H42:** it is faster than learned fixed, with the 95% interval of the ratio above 1, in at least 4 of 6 cases. I am least sure of this one; the development gain was 6-33%, and the interval included 1 in one of six cases.
+- **H43:** generated questions (`doc2query/msmarco-t5-base-v1`, one per sampled document, used with the version 4 rule) are less strict than borrowed but bring at least 95% of tenants to the target in fewer than 6 of 6 cases. This generator was trained on MS MARCO, which favours it here.
+- **H44:** with logs from the smaller half of hosts and new tenants from the larger half, transfer brings fewer than 95% to the target on average.
+
+If H42 fails, the paper says that learning one fixed value from the logs is enough.
+
 ### E51 result — 2026-12-26 — exploratory
 
 `python -m ragbench.calib_final` -> `calib_analysis/final.md`, `final_policies.csv`, `final_check.csv`; figures `ragbench.paper_figures_v4`. Paper version 4 (`docs/paper/ieee_v4/`, 9 pages).
