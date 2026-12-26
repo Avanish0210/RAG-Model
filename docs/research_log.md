@@ -70,6 +70,19 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E53 result — 2026-12-26 — H46, H47 and H48 held
+
+`results/calib_analysis/hosts.md` (first repetition, 2,000 draws; its heading line still says "exploratory", which is the text of E51) and `results/transfer/ext.md` (200 draws, first repetition of each case).
+
+- **H46 held:** 180 of 780 host cases are too low at ef 40. Borrowed queries approve 0.0% [0.0, 0.1], stored vectors 89.6% [85.0, 94.2], 50 own queries 3.6%.
+- **H47 held:** borrowed approves 11.7% [9.3, 14.4] of the good defaults (own queries 78.8%). At 320 it approves 97.4% of the good cases.
+- **Version 4 policies on the hosts, six cases:** borrowed per tenant 6 of 6, worst 99.4%, 0.909 ms; ef 320 6 of 6, worst 98.5%, 1.241 ms (this value was fixed before these data existed, so it is no longer hindsight here); stored x4 6 of 6, worst 95.7%, 0.970 ms; own log (50) 6 of 6, worst 97.0%, 0.688 ms; one pooled borrowed setting only 4 of 6, worst 91.0%; pooled own logs (mean over all queries) 1 of 6, worst 74.6%.
+- **How the logs are used matters:** the pooled mean of all tenants' logs fails, while one value chosen so that at most 5% of 40 logged tenants miss the target brings 97.2%.
+- **Source bias at ef 40:** stored too high for 100% (arctic), 99.2% (nomic), 100% (marco) of the hosts; borrowed at or below the own recall for 98.5%, 97.7%, 100%; generated questions are close to the own queries (0.963 / 0.960, 0.987 / 0.986, 0.985 / 0.983), too high for 61-64% of the hosts.
+- **H48 held:** learned fixed value, mean share: hosts -> sites 93.6% (worst 86.5%), sites -> hosts 98.3%; other model on hosts 93.3% (worst 80.7%), on sites 91.0% (worst 70.5%). The regression is no better under a change of model (90.8%, worst 70.7%; 87.2%, worst 56.8%).
+- **Guard by size:** keeps the random split (hosts 97.7%, sites 97.3%) and repairs the size split (hosts 99.4%, sites 100%), where it is the borrowed policy by construction. Mean time in the random split 0.842 ms (hosts) and 1.818 ms (sites) against 0.668 and 0.928 without the guard.
+- **log(size) as an input** does not repair the size split (hosts 88.4%, sites 74.8%).
+
 ### E53 plan — 2026-12-26 — where a learned setting stops working, and the version 4 check on the new hosts (written before running)
 
 No new database runs, except a second seed of the three host runs (started after the E52 score was known; it is a repetition, reported separately). What I had already seen when writing this: the E52 tables, including the share of hosts that each policy brings to the target.
