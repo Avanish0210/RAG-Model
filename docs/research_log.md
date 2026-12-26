@@ -105,6 +105,17 @@ After the review of version 6, on existing runs only. `python -m ragbench.full_r
 Ten largest hosts, mean of six cases: generated 93.3%, borrowed 97.0%, ef 320 95.0%, learned 83.6%.
 Version 6.1 restores two facts in the abstract (320 reaches 99.6% of the hosts; borrowed queries can fail for a very large tenant), adds ef 320 on the sites (99.3%, 1.63 ms) and the marco limits.
 
+### E58 — 2026-12-27 — results: generated questions with 16 clients; paper version 7
+
+Three runs with nothing else running (02:08 to 02:44). `python -m ragbench.calib_load_stats --gen` -> results/calib_load_gen/summary.md. Geometric means over the six cases, 16 clients. Repetitions differ by at most 8% (median 2%).
+- **H55 held:** generated / ef 320 = 1.84 times the queries per second (1.18 to 2.52, higher in 6 of 6); p95 0.54 times.
+- **H56 held:** generated / borrowed 1.36 (p95 0.68).
+- **H57 held:** generated / learned value 1.17 (p95 1.02).
+- Learned value / ef 320: 1.58, slower for arctic at 0.98 (0.84). E55 gave 1.56.
+- Reach with the settings of this one draw: generated 93.8% (arctic 0.98) to 100% of the hosts, ef 320 97.7% to 100%.
+
+**Paper version 7** (docs/paper/ieee_v7): new title, own section on generated questions (two generators, three corpora), new load test and Fig. 6, 43 predictions of which 6 failed. The table of predictions became a paragraph in Section IX; the full list is in predictions.md.
+
 ### E60 — 2026-12-27 — results: generated questions on the constructed tenants
 
 `python -m ragbench.calib_bgen stats` -> results/transfer/bgen.md. 12 runs (3 models, 4 layouts), 95 scored pairs, all policies on the same builds and draws.
