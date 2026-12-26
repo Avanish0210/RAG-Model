@@ -70,6 +70,21 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E55 and E56 — 2026-12-26 — plans, written before any run of either
+
+Both were asked for by the review of version 5. State of knowledge when writing this: all E52 results are known, including server times per ef, so the E55 predictions are extrapolations from single-client times and not blind guesses. `calib_load choose` has been run (settings only). No load test and no recall with generated questions on the sites has been run, not even a small one. A small technical run of each program will follow this commit.
+
+**E55, many users at once** (`ragbench.calib_load`). 130 web hosts, one table and HNSW index each, three models. pgbench inside the container, closed loop, 1, 8, 16 and 32 clients, 15 s per cell after 3 s warm-up, 3 repetitions in shuffled order. Every host equally likely, 50 evaluation queries per host. Arms: ef 40, ef 320, the one learned value for 0.95 and 0.98, borrowed queries for 0.95 and 0.98. The learned value is the one chosen most often over 5,000 random groups of 40 logged hosts; borrowed is one draw per host (seed 55). For arctic at 0.98 the learned value is 480, above 320, so a loss against 320 is expected there. shared_buffers stays at the default of 128 MB, as in all runs; data come from the operating system's cache. Summary per arm: median over repetitions; ratios over the six cases as geometric means.
+- **H49:** at 16 clients the learned value serves at least 1.4 times the queries per second of ef 320 in the geometric mean over the six cases, and more than ef 320 in at least 5 of 6.
+- **H50:** at 16 clients it serves at least 1.1 times the queries per second of borrowed queries in the geometric mean.
+- **H51:** at 16 clients its 95th percentile latency is at most 0.75 times that of ef 320 in the geometric mean.
+
+**E56, generated questions on Stack Exchange** (`ragbench.calib_segen`). The generator (doc2query, trained on MS MARCO) writes 200 questions per site from 200 random posts. Same split of the queries as E45 seed 1, new index builds, own folder. Scored once with `ragbench.transfer --dir calib_se_gen --draws 200`, 40 logged sites.
+- **H52:** generated questions bring at least 95% of the new sites to the target on average over the six cases.
+- **H53:** their share is lower than that of borrowed queries on average over the six cases.
+- **H54:** they need less mean time than borrowed queries on average over the six cases.
+If H52 fails, the paper says that the good result of generated questions on the hosts does not carry over.
+
 ### E54 — 2026-12-26 — exploratory: spread between operators
 
 Asked for by the review of version 5 (its numbers: 17%, 23%, 36%). `python -m ragbench.transfer_spread` -> `results/transfer/spread.md`, 5,000 random groups per case, learned fixed value.
