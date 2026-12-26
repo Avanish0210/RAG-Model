@@ -89,7 +89,7 @@ TABLES = {
           ["Hosts, larger tenants: regression serves < 95% on average", "Held (88.6%)"], ["Hosts, larger tenants: borrowed ≥ 95%, above regression in ≥ 4 of 6", "Held (99.5%, 6)"],
           ["Hosts, too-low defaults: borrowed approves < 2%, stored > 50%", "Held (0.0%, 89.6%)"], ["Hosts, good defaults: borrowed approves < 50%", "Held (11.7%)"],
           ["One learned value serves < 95% after a change of corpus (one direction) and of model", "Held (93.6%, 92.2%)"]],
-         "The first three refer to Section IV. Predictions for constructed tenants and sites refer to arctic unless marco is named, those for hosts to all six cases. ᵇ The 95% interval starts at 94%, so a value below 95% is not excluded. Outcomes are those of the registered analysis with 50 draws and can differ slightly from the text."),
+         "The first three refer to Section IV. Predictions for constructed tenants and sites refer to arctic unless marco is named, those for hosts to all six cases. ᵇ The 95% interval starts at 94%, so a value below 95% is not excluded. Outcomes are those of the registered analyses (50 draws for the first two corpora) and can differ slightly from the text."),
 }
 AUTHORS = [("Avanish Pratap Singh", "avanish.23mim10017@vitbhopal.ac.in"), ("S. Devaraju", "pc.mim@vitbhopal.ac.in")]
 W = "http://purl.oclc.org/ooxml/drawingml/"

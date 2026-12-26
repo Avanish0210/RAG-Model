@@ -70,6 +70,16 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E52 repetition — 2026-12-26 — second seed of the three host runs
+
+Runs `20261226-171554` (marco), `-173149` (arctic), `-174039` (nomic); same documents and embeddings, new split of the questions, new borrowed queries, new index builds. `results/transfer/ms_sites_seed2.md`, `ms_sites_seed2_by_size.md`. Light analysis jobs ran at low priority during these runs, so their times are somewhat less clean than those of the first runs. The scored test remains the first seed.
+
+- 40 logged, mean of six cases: learned fixed 97.2% (worst 96.3%), 0.605 ms; transfer 96.3% (worst 94.3%), 0.531 ms; borrowed 99.5% (99.0%), 1.017 ms; 320 99.6% (98.5%), 1.143 ms; generated 97.8% (93.9%), 0.647 ms; stored 77.5%.
+- Learned fixed over borrowed 0.595 [0.363, 0.938], over 320 0.529 [0.517, 0.541], over transfer 1.139 [0.923, 1.331].
+- **H42 would have held in this repetition:** the interval lies above 1 in 4 of 6 cases (nomic both, marco 0.95, arctic 0.95). The registered outcome stays "failed"; the paper reports both.
+- Transfer is below 95% in one case here (nomic 0.98, 94.3%).
+- Size split: learned fixed 85.5%, transfer 86.0%, borrowed 99.5% (worst 99.1%).
+
 ### E53 result — 2026-12-26 — H46, H47 and H48 held
 
 `results/calib_analysis/hosts.md` (first repetition, 2,000 draws; its heading line still says "exploratory", which is the text of E51) and `results/transfer/ext.md` (200 draws, first repetition of each case).
