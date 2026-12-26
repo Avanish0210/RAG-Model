@@ -102,7 +102,7 @@ def extra(a, pick, srcs):
 
 
 def run(a):
-    calib.EXTRA, calib.OUT = extra, OUT
+    calib.EXTRA, calib.OUT, calib.S = extra, OUT, "cbgen"
     for seed, z in LAYOUTS[:1] if a.max_tenants else LAYOUTS:
         if a.max_tenants:
             calib.OUT = "calib_smoke"
