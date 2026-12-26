@@ -85,6 +85,20 @@ Both were asked for by the review of version 5. State of knowledge when writing 
 - **H54:** they need less mean time than borrowed queries on average over the six cases.
 If H52 fails, the paper says that the good result of generated questions on the hosts does not carry over.
 
+### E55 and E56 — 2026-12-26 — results, scored once: all six predictions held
+
+Runs: `calib_se_gen/20261226-182700, -184540, -185736`; `calib_load/` three runs (first 20261226-191930, then -194502, -201321). Small technical runs after the plan was committed: `calib_load_smoke/20261226-182100` (transaction counts were printed and seen), `calib_smoke/20261226-182520`. Data checks: 783,200 rows per generated run, no missing or duplicate rows, 89 sites with all five sources; 72 cells per load run, no failed transactions.
+
+**E55** (`calib_load/summary.md`), geometric mean over six cases, 16 clients:
+- **H49 held:** learned value 1.56 times the queries per second of ef 320 (0.81 to 2.69), higher in 5 of 6. The loss is arctic at 0.98 (learned value 480), as expected in the plan.
+- **H50 held:** 1.16 times borrowed queries. **H51 held:** p95 0.54 times that of 320.
+- 1 / 8 / 32 clients: 1.51 / 1.53 / 1.64 times 320. For nomic at 0.95 the learned value is 40, the default. Largest difference between repetitions 19%, median 4%. For 3 hosts (arctic, 0.98) borrowed queries chose the exact scan; the test used ef 640 for them.
+
+**E56** (`transfer/se_gen.md`, extras in `transfer/generated.md`), 40 logged sites:
+- **H52 held:** generated questions 99.2% [98.9, 99.5], worst case 98.4%. **H53 held:** borrowed 100%. **H54 held:** 1.20 against 3.31 ms, ratio 0.36 [0.28, 0.47].
+- Learned value 96.5% at 0.97 ms, ef 320 99.3% at 1.63 ms. A second calculation with separate code gave 99.2% (worst 98.6%) and 1.20 ms.
+- Descriptive, not predicted: larger half of the tenants 99.1% (sites) and 96.9% (hosts).
+
 ### E54 — 2026-12-26 — exploratory: spread between operators
 
 Asked for by the review of version 5 (its numbers: 17%, 23%, 36%). `python -m ragbench.transfer_spread` -> `results/transfer/spread.md`, 5,000 random groups per case, learned fixed value.
