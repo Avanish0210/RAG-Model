@@ -3,6 +3,8 @@
     python -m ragbench.calib_load choose                               # settings per host from the seed 1 runs of E52 -> results/calib_load/settings.csv
     python -m ragbench.calib_load run --model M --query-variant V      # builds all hosts, checks recall, then pgbench inside the container
 
+E58 adds generated questions: choose-gen writes settings_gen.csv (one draw of 50 generated questions per host), run --gen adds the arms gen95 and gen98 -> results/calib_load_gen
+
 One transaction: pick a random (host, evaluation query) pair, read the host's ef_search, SET it, search. Every host is equally likely, 50 queries each.
 All arms send the same statements, so they differ only in the value of ef_search. Closed loop: every client sends its next search at once.
   ef40, ef320: fixed;  one95, one98: the value most often learned from 40 logged hosts (5,000 random groups);  bor95, bor98: borrowed queries, one draw per host
@@ -49,6 +51,20 @@ def choose():
     pd.concat(out).to_csv(OUT / "settings.csv", index=False)
 
 
+def choose_gen():
+    rng, S = np.random.default_rng(58), pd.read_csv(OUT / "settings.csv")
+    for m in MODELS:
+        run = runs("calib_ms", m)[0]
+        M, size, efs, T, L = load("calib_ms", run)
+        k = S.run == run
+        assert list(S[k].tenant) == list(T)
+        for g in TARGETS:
+            b = np.array([cp.choose(cp.sub(M[t, "generated"], N_PROBE, rng), g, rng) for t in T])
+            S.loc[k, f"gen{round(100 * g)}"] = [(efs + [640])[i] for i in b]
+            print(m, g, "generated: mean ef", round(S.loc[k, f"gen{round(100 * g)}"].mean()), "exact scan chosen for", int((b == len(efs)).sum()), "hosts (run with ef 640)")
+    S.to_csv(OUT / "settings_gen.csv", index=False)
+
+
 def cell(arm, clients, seconds, warmup, tag):
     d = f"/tmp/cload/{tag}"
     script = (f"\\set i random(1, :n)\nSELECT t, j, {arm} AS ef FROM {SCHEMA}.pick WHERE i = :i \\gset\nSET hnsw.ef_search = :ef;\n"
@@ -67,7 +83,8 @@ def cell(arm, clients, seconds, warmup, tag):
 
 def run(a):
     t0 = time.time()
-    S = pd.read_csv(OUT / "settings.csv")
+    S = pd.read_csv(OUT / ("settings_gen.csv" if a.gen else "settings.csv"))
+    ARMS = globals()["ARMS"] + (["gen95", "gen98"] if a.gen else [])
     S = S[S.model == a.model].set_index("tenant")
     calib_se.NAME, calib_se.ROOT = "msmarco_sites", calib_ms.ROOT
     ids, mat, qids, qmat = calib_se.load(a)
@@ -104,7 +121,7 @@ def run(a):
                                      "WHERE src='own_eval' AND j=0) LIMIT 10").fetchone()[0])
             assert f"t{t}_hnsw" in e and '"JIT"' not in e, e
         gb = c.execute(f"SELECT sum(pg_total_relation_size(c.oid)) / 1e9 FROM pg_class c WHERE relnamespace = '{SCHEMA}'::regnamespace AND relkind = 'r'").fetchone()[0]
-    out = config.subdir("results", "calib_load" + ("_smoke" if a.max_tenants else ""), datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    out = config.subdir("results", "calib_load" + ("_smoke" if a.max_tenants else "_gen" if a.gen else ""), datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
     R.reset_index().to_csv(out / "recall.csv", index=False)
     met = {x: {str(g): float(np.mean([R[t, S.loc[t, x]] >= g - TOL for t in ten])) for g in TARGETS} for x in ARMS}
     cell.n, rows, order = len(P), [], []
@@ -126,9 +143,10 @@ def run(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("step", choices=["choose", "run"])
+    ap.add_argument("step", choices=["choose", "choose-gen", "run"])
     ap.add_argument("--model")
     ap.add_argument("--query-variant")
+    ap.add_argument("--gen", action="store_true")
     ap.add_argument("--clients", type=lambda s: [int(x) for x in s.split(",")], default=[1, 8, 16, 32])
     ap.add_argument("--seconds", type=int, default=15)
     ap.add_argument("--warmup", type=int, default=3)
@@ -136,4 +154,4 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--max-tenants", type=int, default=0, help="smoke runs only")
     a = ap.parse_args()
-    choose() if a.step == "choose" else run(a)
+    {"choose": choose, "choose-gen": choose_gen, "run": lambda: run(a)}[a.step]()

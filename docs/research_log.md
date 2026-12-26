@@ -105,6 +105,24 @@ After the review of version 6, on existing runs only. `python -m ragbench.full_r
 Ten largest hosts, mean of six cases: generated 93.3%, borrowed 97.0%, ef 320 95.0%, learned 83.6%.
 Version 6.1 restores two facts in the abstract (320 reaches 99.6% of the hosts; borrowed queries can fail for a very large tenant), adds ef 320 on the sites (99.3%, 1.63 ms) and the marco limits.
 
+### E58 and E59 — 2026-12-26 — plans, written before any run of either
+
+Both close gaps named by the review of version 6.2. State of knowledge: all results up to E57 are known, including single-client times per ef and the E55 load results, so the E58 predictions are extrapolations. `calib_load choose-gen` has been run (settings only: mean ef 66 / 123 arctic, 47 / 73 nomic, 45 / 74 marco for 0.95 / 0.98; exact scan for one host with arctic and one with nomic at 0.98, run with ef 640). For E59 the model card has been read. The second generator has not been downloaded, and no question of it has been seen.
+
+**E58, generated questions with many users** (`ragbench.calib_load run --gen`). As E55 (130 web hosts, three models, pgbench in the container, 15 s after 3 s warm-up, 3 shuffled repetitions, same summary), with two more arms: settings from one draw of 50 generated questions per host (first generator, seed 58). All arms of E55 are run again, so every comparison is within the same run. Only 16 clients, the main setting of E55, to save time. New index builds.
+- **H55:** generated questions serve at least 1.4 times the queries per second of ef 320 in the geometric mean over the six cases, and more than ef 320 in at least 5 of 6.
+- **H56:** they serve at least 1.1 times the queries per second of borrowed queries in the geometric mean.
+- **H57:** they serve at least 0.9 times the queries per second of the learned value in the geometric mean.
+
+**E59, a second generator** (`ragbench.calib_gen2`). lmqg/t5-base-squad-qag, revision fe86eeb9: T5 base fine-tuned on SQuAD (questions that crowd workers wrote about Wikipedia paragraphs). Its card names no MS MARCO and no Stack Exchange data. We chose it before seeing any output and will try no other. Same 200 documents per tenant as the first generator, greedy decoding, first question of each output; documents without a usable question are dropped and counted, and at least 100 questions per tenant are required. Web hosts and Stack Exchange sites, three models, targets 0.95 and 0.98 (12 cases). New index builds, on which both generators are scored; query split of seed 1. Settings: 200 draws of 50 questions per tenant, same rule as before; scored on the evaluation queries over all tenants. Times are not measured again: they are the medians per tenant and ef of the E52 and E56 runs.
+- **H58:** the second generator brings at least 95% of the hosts to the target on average over the six cases.
+- **H59:** the same for the sites.
+- **H60:** it reaches 95% of the tenants in at least 10 of the 12 cases.
+- **H61:** its mean share is within 2 points of that of the first generator on both corpora.
+If H58 or H59 fails, the paper says that the advice depends on the generator.
+
+**E57, ranges** (exploratory): generated for all minus the 6.1 advice, bootstrap over tenants: hosts -0.2 points [-1.4, 1.4] at 0.80 times the time [0.70, 0.88]; sites +2.0 points [0.4, 3.9] at 1.06 times [0.87, 1.25]. This agrees with the separate calculation in the review.
+
 ### E57 update — 2026-12-26: five complete strategies on the same draws (exploratory), paper 6.2
 
 Prompted by the review of version 6.1, after all results were known. `eval/ragbench/full_rule.py` now uses 2,000 random groups of 40 logged tenants (before: 200) and scores five strategies on the same groups. No new experiment was run. Output: `eval/RAG-Research/results/transfer/full_rule.md`.
