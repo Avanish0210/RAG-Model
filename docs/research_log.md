@@ -70,6 +70,19 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 ## Entries
 
+### E54 — 2026-12-26 — exploratory: spread between operators
+
+Asked for by the review of version 5 (its numbers: 17%, 23%, 36%). `python -m ragbench.transfer_spread` -> `results/transfer/spread.md`, 5,000 random groups per case, learned fixed value.
+
+| corpus | rule, 40 logged | mean share | groups below 95% | below 90% | mean ms |
+|---|---|---|---|---|---|
+| hosts | 5% rule | 97.2% | 17.7% | 2.6% | 0.671 |
+| hosts | no miss allowed | 98.6% | 7.7% | 0.5% | 0.825 |
+| hosts, second seed | 5% rule | 97.1% | 22.4% | 2.6% | 0.605 |
+| hosts, second seed | no miss allowed | 98.5% | 9.1% | 0.6% | 0.876 |
+| sites | 5% rule | 96.6% | 36.0% | 4.3% | 0.928 |
+| sites | no miss allowed | 98.6% | 11.7% | 1.9% | 1.419 |
+
 ### E52 repetition — 2026-12-26 — second seed of the three host runs
 
 Runs `20261226-171554` (marco), `-173149` (arctic), `-174039` (nomic); same documents and embeddings, new split of the questions, new borrowed queries, new index builds. `results/transfer/ms_sites_seed2.md`, `ms_sites_seed2_by_size.md`. Light analysis jobs ran at low priority during these runs, so their times are somewhat less clean than those of the first runs. The scored test remains the first seed.
@@ -152,6 +165,8 @@ Mean of six cases, 40 logged tenants:
 If H42 fails, the paper says that learning one fixed value from the logs is enough.
 
 **Fixed from counts, before any embedding:** sampling rate 0.2, giving 130 hosts and 543,958 documents (rate 0.25: 160 hosts, 713,554; rate 0.1: 60 hosts, 223,693). Source files checked against their SHA-256.
+
+> **Correction, 2026-12-26, 18:10 IST:** the next line is wrong where it says "before any run on the new data"; the original is kept below. H45 was committed at 12:20 IST. The hosts had been prepared at 11:11, and a small technical run (`results/calib_smoke/20261226-112903`: marco, 4 hosts, among them en.wikipedia.org) had saved results at 11:32. The session record shows that query counts, missing values and the range 0 to 1 were printed from that run, and no recall value or score. No full run had started. The size-split code (`--by-size`) was also committed at 12:20. H40 to H44 were committed at 10:25, before the download finished (10:50). Found by the review of version 5.
 
 **Added while the embeddings were running, before any run on the new data:** the size split of H44 in code (`--by-size`; 40 logged tenants drawn from the smaller half). On the Stack Exchange sites it gives, over six cases: transfer 76.4%, fixed 67.4%, borrowed 100%, ef 320 98.7%. This suggests a division of labour, so one more prediction:
 - **H45:** in the size split on the new data, version 4 borrowed brings at least 95% of the new tenants to the target on average over the six cases, and more than transfer in at least 4 of 6. If H44 and H45 both hold, the advice is: learned settings for tenants no larger than the logged ones, borrowed queries for larger tenants.
