@@ -26,6 +26,7 @@ from . import c3, config, tenants
 
 EFS = [40, 80, 120, 160, 240, 320, 480, 640]
 S = "calib"
+EXTRA, OUT = None, "calib"                                  # ragbench.calib_bgen: optional hook that adds query sources, and its own folder
 NAMES = "scifact,nfcorpus,arguana,scidocs,fiqa,trec-covid,quora"
 
 
@@ -134,10 +135,12 @@ def main():
         s = rng.choice(len(X), min(a.n_cal, len(X)), replace=False)
         srcs[t] = {"own_cal": (qmat[oc], None, [qids[i] for i in oc]), "own_eval": (qmat[oe], None, [qids[i] for i in oe]),
                    "borrowed": (qmat[b], None, [qids[i] for i in b]), "stored": (X[s], s, [ids[rows[t][i]] for i in s])}
+    if EXTRA:
+        pick = EXTRA(a, pick, srcs)
     with psycopg.connect(config.PG_DSN, autocommit=True) as c:
         c.execute(f"DROP SCHEMA IF EXISTS {S} CASCADE")
         c.execute(f"CREATE SCHEMA {S}")
-    out = config.subdir("results", "calib", datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    out = config.subdir("results", OUT, datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
     with ThreadPoolExecutor(4) as ex:
         built = dict(zip(pick, ex.map(lambda t: build(config.PG_DSN, t, mat[rows[t]], srcs[t], a.tau), pick)))
     print(f"built {time.time() - t0:.0f}s", flush=True)

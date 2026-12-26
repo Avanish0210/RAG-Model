@@ -105,6 +105,20 @@ After the review of version 6, on existing runs only. `python -m ragbench.full_r
 Ten largest hosts, mean of six cases: generated 93.3%, borrowed 97.0%, ef 320 95.0%, learned 83.6%.
 Version 6.1 restores two facts in the abstract (320 reaches 99.6% of the hosts; borrowed queries can fail for a very large tenant), adds ef 320 on the sites (99.3%, 1.63 ms) and the marco limits.
 
+### E60 — 2026-12-26 — generated questions on the constructed tenants: plan, written before any question was generated for them
+
+**Why.** The main advice of version 6.3 (calibrate each tenant on generated questions) was formed after the results on hosts and sites were known. The constructed tenants are the third corpus of the paper and never had this test. They include the largest tenants (up to 205,985 documents) and tenants with mixed topics, where we expect trouble. Checked and not used instead: Amazon Shopping Queries with brands as tenants (only 31 US brands with at least 1,000 products, 12 to 17 of them with 50 queries of their own); English MFAQ with web domains as tenants (223 domains with at least 1,300 distinct answers, but the larger ones we looked at mostly hold machine-made question templates, such as train times); PGTuner (its public code needs its own hnswlib and cuML setup, names no licence, and uses the tenant's query vectors as input). No public query log of a real multi-tenant system was found.
+
+**State of knowledge.** All results of the paper up to version 6.3 are known, also for borrowed and stored queries on these tenants. No result of E58 or E59 has been looked at. 65% of the sampled documents are Quora questions, so a generated question can be close to a paraphrase of its document. That could make generated questions as misleading as stored vectors.
+
+**Design** (`ragbench.calib_bgen`). The four layouts, three models, two targets, query split, borrowed and stored queries of E40 and E49 unchanged. The 95 pairs with at least 50 evaluation queries, new index builds. Both generators read the same 200 random documents per pair. Settings from 50 questions, 200 draws, same rule. Times per tenant and ef come from the earlier runs. The unit is the pair, averaged over the six cases.
+- **H62:** the first generator (doc2query) brings at least 95% of the pairs to the target on average over the six cases.
+- **H63:** the second generator (SQuAD) does so too.
+- **H64:** the first generator takes at most 0.8 times the mean time of borrowed queries.
+- **H65:** with arctic, averaged over both targets, the first generator serves at least 20 points more pairs than stored vectors.
+- **H66:** the first generator serves fewer of the pairs above 30,000 documents than of the others.
+We are not sure of H62 and H63, least for arctic at 0.98. If H62 fails, the paper limits its main advice to tenants like the hosts and sites and says so in the abstract. No other corpus or generator will be tried in its place.
+
 ### E58 and E59 — 2026-12-26 — plans, written before any run of either
 
 Both close gaps named by the review of version 6.2. State of knowledge: all results up to E57 are known, including single-client times per ef and the E55 load results, so the E58 predictions are extrapolations. `calib_load choose-gen` has been run (settings only: mean ef 66 / 123 arctic, 47 / 73 nomic, 45 / 74 marco for 0.95 / 0.98; exact scan for one host with arctic and one with nomic at 0.98, run with ef 640). For E59 the model card has been read. The second generator has not been downloaded, and no question of it has been seen.
@@ -122,6 +136,8 @@ Both close gaps named by the review of version 6.2. State of knowledge: all resu
 If H58 or H59 fails, the paper says that the advice depends on the generator.
 
 **E57, ranges** (exploratory): generated for all minus the 6.1 advice, bootstrap over tenants: hosts -0.2 points [-1.4, 1.4] at 0.80 times the time [0.70, 0.88]; sites +2.0 points [0.4, 3.9] at 1.06 times [0.87, 1.25]. This agrees with the separate calculation in the review.
+
+**E58, note on one discarded run** (2026-12-26 22:00, before any throughput was looked at): the first marco load run (20261226-214911) was started while the model of E59 was still downloading. From 21:51:03 the question generation ran on the same laptop, so most cells overlap with it. The run is kept in results/calib_load_gen_overlap, is not used, and will be repeated with nothing else running.
 
 ### E57 update — 2026-12-26: five complete strategies on the same draws (exploratory), paper 6.2
 

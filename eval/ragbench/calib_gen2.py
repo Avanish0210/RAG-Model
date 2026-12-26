@@ -74,12 +74,16 @@ def run(a):
     calib_se.run(a)
 
 
+def model(folder, r):
+    return json.loads((config.subdir("results", folder) / r / "manifest.json").read_text())["args"]["model"]
+
+
 def stats(a):
     rng, rows, rec = np.random.default_rng(59), [], []
     for lab, old, new in (("hosts", "calib_ms", "calib_ms_gen2"), ("sites", "calib_se_gen", "calib_se_gen2")):
         for m in MODELS:
             _, _, efs, T, L = load(old, runs(old, m)[0])            # L: median ms per tenant and ef of the earlier run
-            r = [p.name for p in sorted(config.subdir("results", new).glob("*")) if json.loads((p / "manifest.json").read_text())["args"]["model"] == m]
+            r = [p.name for p in sorted(config.subdir("results", new).glob("*")) if model(new, p.name) == model(old, runs(old, m)[0])]
             assert len(r) == 1, (new, m, r)
             cp.DIR = new
             M, size, e2 = cp.matrices(r[0])
