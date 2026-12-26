@@ -105,6 +105,18 @@ After the review of version 6, on existing runs only. `python -m ragbench.full_r
 Ten largest hosts, mean of six cases: generated 93.3%, borrowed 97.0%, ef 320 95.0%, learned 83.6%.
 Version 6.1 restores two facts in the abstract (320 reaches 99.6% of the hosts; borrowed queries can fail for a very large tenant), adds ef 320 on the sites (99.3%, 1.63 ms) and the marco limits.
 
+### E60 — 2026-12-27 — results: generated questions on the constructed tenants
+
+`python -m ragbench.calib_bgen stats` -> results/transfer/bgen.md. 12 runs (3 models, 4 layouts), 95 scored pairs, all policies on the same builds and draws.
+- **H62 held:** first generator 97.8% [95.8, 99.4] on average, worst case 96.4%, at least 95% in 6 of 6 cases.
+- **H63 held:** second generator 98.0% [96.3, 99.3], worst case 96.5%, 6 of 6.
+- **H64 failed, and by a lot:** we predicted at most 0.8 times the mean time of borrowed queries; it is 1.90 times [1.54, 2.29] (4.08 against 2.15 ms), slower in every one of the six cases. The second generator: 1.69 times [1.38, 1.92].
+- **H65 held:** arctic 97.5% against 23.2% for stored vectors.
+- **H66 held:** pairs above 30,000 documents 96.2%, others 98.2%. Borrowed queries: 90.2% and 99.0%.
+- Against ef 320 (98.8%, 2.70 ms) generated questions take 1.51 times the time [0.94, 2.21]. So on this corpus they have no advantage over the fixed value.
+- At ef 40 the generated questions report a lower recall than borrowed ones for arctic and nomic (0.891 against 0.907, 0.972 against 0.977) and the same for marco. On the hosts and sites it was the other way round. Here a borrowed query is as much or as little on topic as an own one, because the tenants are random mixes. This is an explanation after the fact.
+- Consequence for the paper: the claim that generated questions cost less search time than borrowed ones holds for tenants with a topic of their own (hosts, sites), not for random mixes, and must be limited to that everywhere.
+
 ### E59 — 2026-12-27 — results: a second question generator
 
 `python -m ragbench.calib_gen2 stats` -> results/transfer/gen2.md. All 43,800 documents gave a usable question. New builds, both generators scored on the same ones.
