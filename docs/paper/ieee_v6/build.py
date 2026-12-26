@@ -1,6 +1,6 @@
 """Build the paper from paper.txt into the authors' IEEE conference template (US letter). Standard library only.
 
-    python docs/paper/ieee_v6/build.py <template.docx>     -> paper_v6_2_named.docx and paper_v6_2_anonymous.docx (double-blind copy)
+    python docs/paper/ieee_v6/build.py <template.docx>     -> paper_v6_3_named.docx and paper_v6_3_anonymous.docx (double-blind copy)
 """
 import re
 import struct
@@ -87,8 +87,8 @@ TABLES = {
          [["Group", "Held", "Failed prediction (result)"],
           ["Plans and half precision (Section IV)", "2 of 3", "Half precision ≥ 2× faster at p95 for 1–10% tenants (1.19×)"], ["Constructed tenants, arctic", "3 of 4", "Per-tenant settings take ≤ 0.8× the time of one ef (2.27×)"],
           ["Sites, arctic", "3 of 4", "Borrowed takes ≤ 1.5× the time of own log (3.07×)"], ["marco, and calibration time", "4 of 5", "Sites: borrowed ≥ 2 points above stored ×4 at 0.98 (0.5)"],
-          ["Hosts: learned and generated", "5 of 6", "Regression clearly faster than one learned value in ≥ 4 of 6 cases (3)"], ["Hosts: check, corpus and model change; sites: generated; load", "9 of 9", "None"]],
-         "The full list with all thresholds and outcomes is part of the material that will be released with the paper."),
+          ["Hosts: learned and generated", "5 of 6", "Regression clearly faster than one learned value in ≥ 4 of 6 cases (3)"], ["All other tests", "9 of 9", "None"]],
+         "The full list with all thresholds will be released with the paper."),
 }
 AUTHORS = [("Avanish Pratap Singh", "avanish.23mim10017@vitbhopal.ac.in"), ("S. Devaraju", "pc.mim@vitbhopal.ac.in")]
 W = "http://purl.oclc.org/ooxml/drawingml/"
@@ -219,7 +219,7 @@ def main():
         body = d.build()
         x = z.read("word/document.xml").decode("utf-8")
         i, j = x.index("<w:body>") + 8, x.rindex("</w:body>")
-        out = HERE / f"paper_v6_2_{'anonymous' if anon else 'named'}.docx"
+        out = HERE / f"paper_v6_3_{'anonymous' if anon else 'named'}.docx"
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as o:
             for f in z.namelist():
                 b = z.read(f)
