@@ -94,6 +94,9 @@ If H42 fails, the paper says that learning one fixed value from the logs is enou
 
 **Fixed from counts, before any embedding:** sampling rate 0.2, giving 130 hosts and 543,958 documents (rate 0.25: 160 hosts, 713,554; rate 0.1: 60 hosts, 223,693). Source files checked against their SHA-256.
 
+**Added while the embeddings were running, before any run on the new data:** the size split of H44 in code (`--by-size`; 40 logged tenants drawn from the smaller half). On the Stack Exchange sites it gives, over six cases: transfer 76.4%, fixed 67.4%, borrowed 100%, ef 320 98.7%. This suggests a division of labour, so one more prediction:
+- **H45:** in the size split on the new data, version 4 borrowed brings at least 95% of the new tenants to the target on average over the six cases, and more than transfer in at least 4 of 6. If H44 and H45 both hold, the advice is: learned settings for tenants no larger than the logged ones, borrowed queries for larger tenants.
+
 ### E51 result — 2026-12-26 — exploratory
 
 `python -m ragbench.calib_final` -> `calib_analysis/final.md`, `final_policies.csv`, `final_check.csv`; figures `ragbench.paper_figures_v4`. Paper version 4 (`docs/paper/ieee_v4/`, 9 pages).
