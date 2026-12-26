@@ -92,6 +92,8 @@ Status: ✅ supported · ⚠️ partly / fragile · ❌ unsupported or refuted �
 
 If H42 fails, the paper says that learning one fixed value from the logs is enough.
 
+**Fixed from counts, before any embedding:** sampling rate 0.2, giving 130 hosts and 543,958 documents (rate 0.25: 160 hosts, 713,554; rate 0.1: 60 hosts, 223,693). Source files checked against their SHA-256.
+
 ### E51 result — 2026-12-26 — exploratory
 
 `python -m ragbench.calib_final` -> `calib_analysis/final.md`, `final_policies.csv`, `final_check.csv`; figures `ragbench.paper_figures_v4`. Paper version 4 (`docs/paper/ieee_v4/`, 9 pages).
