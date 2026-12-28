@@ -14,6 +14,8 @@ import requests
 PREFIXES = {
     "plain": {"doc": "", "query": ""},
     "nomic_prefix": {"doc": "search_document: ", "query": "search_query: "},
+    # snowflake-arctic-embed: documents raw, queries with the model card's retrieval instruction
+    "arctic": {"doc": "", "query": "Represent this sentence for searching relevant passages: "},
 }
 
 
@@ -52,6 +54,28 @@ class OllamaEmbedder:
                 last = e
                 time.sleep(2 ** attempt)
         raise RuntimeError(f"Ollama embedding failed after retries: {last}")
+
+
+class SbertEmbedder:
+    """A local sentence-transformers model at a pinned revision (E49). Never downloads: the files must be in the HF cache."""
+    REVISIONS = {"sentence-transformers/msmarco-distilbert-cos-v5": "c598d92e340e735b82e5b73d7db135209b57b4b0"}
+    _loaded: dict = {}
+
+    def __init__(self, model: str, variant: str = "plain", batch_size: int = 64, max_chars: int = 8000):
+        self.model, self.variant, self.batch_size, self.max_chars = model, variant, batch_size, max_chars
+        self.name = f"sbert:{model}"
+
+    def embed(self, texts: list[str], kind: str) -> np.ndarray:
+        if self.model not in self._loaded:
+            import torch
+            from sentence_transformers import SentenceTransformer
+            cuda = torch.cuda.is_available()
+            m = SentenceTransformer(self.model, revision=self.REVISIONS[self.model], local_files_only=True, device="cuda" if cuda else "cpu")
+            self._loaded[self.model] = m.half() if cuda else m
+        prefix = PREFIXES[self.variant][kind]
+        v = self._loaded[self.model].encode([prefix + t[: self.max_chars] for t in texts], batch_size=self.batch_size,
+                                            show_progress_bar=False, convert_to_numpy=True)
+        return _normalize(v.astype(np.float32))
 
 
 class FakeEmbedder:

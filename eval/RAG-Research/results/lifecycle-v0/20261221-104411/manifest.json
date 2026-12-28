@@ -1,0 +1,52 @@
+{
+  "timestamp": "2026-12-21T10:44:05+05:30",
+  "python": "3.13.14",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "packages": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "bm25s": "0.3.17",
+    "PyStemmer": "3.2.1",
+    "requests": "2.34.2",
+    "psycopg": "3.3.10",
+    "ranx": "0.3.21",
+    "sentence-transformers": "6.3.0",
+    "torch": "2.11.0+cu128"
+  },
+  "git_commit": "d957f9fd5074719c03d5aa84ac7aafae2ac8d52a",
+  "git_dirty": true,
+  "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU, 6144 MiB, 581.86",
+  "args": {
+    "dataset": "lifecycle-v0",
+    "eval_split": "test",
+    "variants": "plain",
+    "embedder": "ollama",
+    "model": "nomic-embed-text:latest"
+  },
+  "ollama_version": "0.40.25",
+  "ollama_models": [
+    {
+      "name": "nomic-embed-text:latest",
+      "digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+      "size": 274302450
+    }
+  ],
+  "dataset": "lifecycle-v0",
+  "eval_split": "test",
+  "n_train": 636,
+  "n_eval": 271,
+  "chosen_hparams": {
+    "convex_alpha_plain": 0.1,
+    "recency_dense_plain": {
+      "alpha": 0.8,
+      "half_life_days": 730
+    },
+    "recency_convex_plain": {
+      "alpha": 0.7,
+      "half_life_days": 365
+    }
+  },
+  "n_docs": 36205,
+  "n_active": 12565
+}

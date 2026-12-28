@@ -133,7 +133,12 @@ def run(args) -> Path:
 
     rows, per_query_rows = [], []
     for (scope, name), lists in results.items():
-        m = lifecycle_metrics({q: lists[q] for q in ev}, qrels, stale, qtype)
+        ev_lists = {q: lists[q] for q in ev}
+        m = lifecycle_metrics(ev_lists, qrels, stale, qtype)
+        for q in ev:                                   # per-query values, for paired tests
+            one = lifecycle_metrics({q: ev_lists[q]}, qrels, stale, qtype)[qtype[q]]
+            per_query_rows.append({"scope": scope, "method": name, "qid": q, "qtype": qtype[q],
+                                   **{k: v[0] for k, v in one.items()}})
         for kind in ("changed", "stable"):
             row = {"scope": scope, "method": name, "qtype": kind, "n": len(m[kind].get("ndcg@10", []))}
             for k, vals in m[kind].items():
@@ -150,6 +155,11 @@ def run(args) -> Path:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore", restval="")
         w.writeheader()
         w.writerows(rows)
+    with open(out / "per_query.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["scope", "method", "qid", "qtype", "ndcg@10", "latest@1", "stale_above",
+                                          "stale_rate@10"], restval="")
+        w.writeheader()
+        w.writerows(per_query_rows)
     (out / "manifest.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     md = render(rows, meta)
     (out / "lifecycle_summary.md").write_text(md, encoding="utf-8")

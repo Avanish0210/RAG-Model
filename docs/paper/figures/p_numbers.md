@@ -1,0 +1,72 @@
+# Values drawn in the paper figures (ragbench.paper_figures)
+
+- recall_by_size nomic (E11) hnsw_off_ef40: <0.1% 0.027 [0.024, 0.029]; 0.1-1% 0.063 [0.060, 0.067]; 1-10% 0.264 [0.224, 0.307]; >=10% 0.734 [0.624, 0.841]
+- recall_by_size nomic (E11) hnsw_strict_ef40: <0.1% 0.626 [0.614, 0.637]; 0.1-1% 0.828 [0.822, 0.835]; 1-10% 0.908 [0.903, 0.912]; >=10% 0.921 [0.908, 0.935]
+- recall_by_size nomic (E11) planner_default: <0.1% 1.000 [1.000, 1.000]; 0.1-1% 0.986 [0.983, 0.990]; 1-10% 0.908 [0.902, 0.913]; >=10% 0.921 [0.908, 0.934]
+- recall_by_size nomic (E11) partition_default: <0.1% 1.000 [1.000, 1.000]; 0.1-1% 0.996 [0.995, 0.996]; 1-10% 0.985 [0.982, 0.988]; >=10% 0.967 [0.957, 0.977]
+- recall_by_size arctic (E16) hnsw_off_ef40: <0.1% 0.025 [0.023, 0.028]; 0.1-1% 0.058 [0.055, 0.062]; 1-10% 0.251 [0.213, 0.294]; >=10% 0.654 [0.571, 0.744]
+- recall_by_size arctic (E16) hnsw_strict_ef40: <0.1% 0.553 [0.544, 0.563]; 0.1-1% 0.725 [0.718, 0.731]; 1-10% 0.795 [0.788, 0.802]; >=10% 0.796 [0.756, 0.832]
+- recall_by_size arctic (E16) planner_default: <0.1% 1.000 [1.000, 1.000]; 0.1-1% 0.935 [0.926, 0.944]; 1-10% 0.795 [0.788, 0.802]; >=10% 0.796 [0.756, 0.830]
+- recall_by_size arctic (E16) partition_default: <0.1% 1.000 [1.000, 1.000]; 0.1-1% 0.983 [0.980, 0.985]; 1-10% 0.927 [0.922, 0.933]; >=10% 0.880 [0.846, 0.910]
+- loss nomic (E11) <0.1% recall@10: 0.252 [0.235, 0.268], n=592
+- loss nomic (E11) 0.1-1% recall@10: 0.118 [0.106, 0.130], n=4365
+- loss nomic (E11) 1-10% recall@10: 0.083 [0.081, 0.087], n=5940
+- loss nomic (E11) <0.1% ndcg@10: 0.020 [0.011, 0.031], n=592
+- loss nomic (E11) 0.1-1% ndcg@10: 0.021 [0.017, 0.025], n=4365
+- loss nomic (E11) 1-10% ndcg@10: 0.016 [0.013, 0.022], n=5940
+- loss arctic (E16) <0.1% recall@10: 0.334 [0.318, 0.351], n=592
+- loss arctic (E16) 0.1-1% recall@10: 0.251 [0.205, 0.300], n=4365
+- loss arctic (E16) 1-10% recall@10: 0.204 [0.194, 0.211], n=5940
+- loss arctic (E16) <0.1% ndcg@10: 0.067 [0.047, 0.088], n=592
+- loss arctic (E16) 0.1-1% ndcg@10: 0.084 [0.074, 0.093], n=4365
+- loss arctic (E16) 1-10% ndcg@10: 0.062 [0.052, 0.075], n=5940
+- scatter SE arctic stored: mean 0.995 own 0.946; above own 1.000; n=89
+- scatter SE arctic borrowed: mean 0.871 own 0.946; above own 0.011; n=89
+- scatter SE nomic stored: mean 0.998 own 0.981; above own 1.000; n=89
+- scatter SE nomic borrowed: mean 0.892 own 0.981; above own 0.000; n=89
+- policies constructed tenants arctic target 0.95 default ef 40: 0.211 [0.137, 0.295] n=95
+- policies constructed tenants arctic target 0.95 stored vectors: 0.315 [0.240, 0.397] n=95
+- policies constructed tenants arctic target 0.95 own log (50): 0.948 [0.924, 0.969] n=64
+- policies constructed tenants arctic target 0.95 borrowed, one ef for all: 0.874 [0.800, 0.937] n=95
+- policies constructed tenants arctic target 0.95 borrowed: 0.973 [0.939, 0.996] n=95
+- policies constructed tenants arctic target 0.98 default ef 40: 0.000 [0.000, 0.000] n=95
+- policies constructed tenants arctic target 0.98 stored vectors: 0.163 [0.127, 0.201] n=95
+- policies constructed tenants arctic target 0.98 own log (50): 0.864 [0.799, 0.921] n=64
+- policies constructed tenants arctic target 0.98 borrowed, one ef for all: 0.347 [0.253, 0.442] n=95
+- policies constructed tenants arctic target 0.98 borrowed: 0.957 [0.933, 0.977] n=95
+- policies constructed tenants nomic target 0.95 default ef 40: 0.979 [0.947, 1.000] n=95
+- policies constructed tenants nomic target 0.95 stored vectors: 0.986 [0.963, 1.000] n=95
+- policies constructed tenants nomic target 0.95 own log (50): 0.999 [0.998, 1.000] n=64
+- policies constructed tenants nomic target 0.95 borrowed, one ef for all: 0.979 [0.947, 1.000] n=95
+- policies constructed tenants nomic target 0.95 borrowed: 0.996 [0.990, 1.000] n=95
+- policies constructed tenants nomic target 0.98 default ef 40: 0.916 [0.853, 0.968] n=95
+- policies constructed tenants nomic target 0.98 stored vectors: 0.947 [0.903, 0.983] n=95
+- policies constructed tenants nomic target 0.98 own log (50): 0.992 [0.982, 1.000] n=64
+- policies constructed tenants nomic target 0.98 borrowed, one ef for all: 0.916 [0.853, 0.968] n=95
+- policies constructed tenants nomic target 0.98 borrowed: 0.986 [0.963, 1.000] n=95
+- policies Stack Exchange sites arctic target 0.95 default ef 40: 0.624 [0.528, 0.719] n=89
+- policies Stack Exchange sites arctic target 0.95 stored vectors: 0.624 [0.528, 0.719] n=89
+- policies Stack Exchange sites arctic target 0.95 own log (50): 0.984 [0.976, 0.992] n=89
+- policies Stack Exchange sites arctic target 0.95 borrowed, one ef for all: 0.961 [0.916, 0.994] n=89
+- policies Stack Exchange sites arctic target 0.95 borrowed: 1.000 [0.999, 1.000] n=89
+- policies Stack Exchange sites arctic target 0.98 default ef 40: 0.124 [0.062, 0.191] n=89
+- policies Stack Exchange sites arctic target 0.98 stored vectors: 0.130 [0.071, 0.198] n=89
+- policies Stack Exchange sites arctic target 0.98 own log (50): 0.968 [0.957, 0.978] n=89
+- policies Stack Exchange sites arctic target 0.98 borrowed, one ef for all: 0.957 [0.912, 0.990] n=89
+- policies Stack Exchange sites arctic target 0.98 borrowed: 1.000 [1.000, 1.000] n=89
+- policies Stack Exchange sites nomic target 0.95 default ef 40: 0.961 [0.916, 0.994] n=89
+- policies Stack Exchange sites nomic target 0.95 stored vectors: 0.961 [0.916, 0.994] n=89
+- policies Stack Exchange sites nomic target 0.95 own log (50): 0.997 [0.994, 1.000] n=89
+- policies Stack Exchange sites nomic target 0.95 borrowed, one ef for all: 1.000 [1.000, 1.000] n=89
+- policies Stack Exchange sites nomic target 0.95 borrowed: 1.000 [1.000, 1.000] n=89
+- policies Stack Exchange sites nomic target 0.98 default ef 40: 0.646 [0.551, 0.736] n=89
+- policies Stack Exchange sites nomic target 0.98 stored vectors: 0.668 [0.575, 0.755] n=89
+- policies Stack Exchange sites nomic target 0.98 own log (50): 0.972 [0.958, 0.985] n=89
+- policies Stack Exchange sites nomic target 0.98 borrowed, one ef for all: 1.000 [1.000, 1.000] n=89
+- policies Stack Exchange sites nomic target 0.98 borrowed: 1.000 [1.000, 1.000] n=89
+- tradeoff constructed tenants stored vectors: 1.147 ms, 0.163
+- tradeoff constructed tenants borrowed, one ef for all: 0.896 ms, 0.347
+- tradeoff constructed tenants borrowed: 5.634 ms, 0.957
+- tradeoff Stack Exchange sites stored vectors: 0.376 ms, 0.130
+- tradeoff Stack Exchange sites borrowed, one ef for all: 1.034 ms, 0.957
+- tradeoff Stack Exchange sites borrowed: 3.600 ms, 1.000
